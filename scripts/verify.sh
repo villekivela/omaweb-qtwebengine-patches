@@ -269,8 +269,8 @@ else
 fi
 
 # Patch 0034 keeps a page's own scripts in the first document after a navigation to another site,
-# so its case lives in Qt's script test. It compiles against a stock engine, where it fails, so it
-# runs in the stock pass below as well.
+# so its cases live in Qt's script test. crossSiteNavigation fails on a stock engine, so it runs in
+# the stock pass below as well. removedScriptLeavesSubframes passes there and guards the patch.
 script="$tree/build/tests/auto/widgets/qwebenginescript/tst_qwebenginescript"
 script_cases="crossSiteNavigation"
 [ -x "$script" ] || "$tree/build.sh" tst_qwebenginescript
@@ -281,7 +281,7 @@ if env "$path_var=$tree/build/lib" \
     ${helper:+QTWEBENGINEPROCESS_PATH="$helper"} \
     ${resources:+QTWEBENGINE_RESOURCES_PATH="$resources"} \
     ${locales:+QTWEBENGINE_LOCALES_PATH="$locales"} \
-    "$script" $script_cases -nocrashhandler -o -,txt 2>&1
+    "$script" $script_cases removedScriptLeavesSubframes -nocrashhandler -o -,txt 2>&1
 then
     :
 else

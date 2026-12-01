@@ -51,9 +51,9 @@ page or the browser. It reaches only the children its page's auto-attach brings:
 workers and the service worker whose scope holds the page. The thirty-second adds
 `QWebEngineExtensionManager::setSelectedPage`, through which the application says which of its tabs
 the reader is using, so an extension asking for the active tab is answered with that page rather
-than with the last page on show. The thirty-third adds a fifth algorithm to Chromium's forced dark mode,
-chosen with `--dark-mode-settings=InversionAlgorithm=4`, which maps each colour by the role it is
-drawn in, toward a ground colour and a text colour, after Dark Reader's colour functions (MIT
+than with the last page on show. The thirty-third adds a fifth algorithm to Chromium's forced dark
+mode, chosen with `--dark-mode-settings=InversionAlgorithm=4`, which maps each colour by the role it
+is drawn in, toward a ground colour and a text colour, after Dark Reader's colour functions (MIT
 licensed), and `QWebEngineSettings::setForceDarkModeGroundColor` and `setForceDarkModeTextColor`
 with their Qt Quick properties, through which the application gives each page those two colours.
 The last keeps a page's own user scripts in the first document after a navigation to another site,

@@ -377,8 +377,9 @@ it replaces is still there, and both hold the page's scripts by the same ids. Wh
 renderer process, the old frame going took the new frame's script data with it, so the first
 document after a link to another site, or after Back or Forward across sites, ran none of the page's
 own scripts: `QWebEnginePage::scripts()` and `WebEngineView.userScripts`. Profile-wide scripts were
-not affected, and a reload ran the page's scripts again. A script's data now goes only once no frame
-in the process holds it. This is QTBUG-62898, fixed in 5.9.2, come back. See
+not affected, and a reload ran the page's scripts again. A script's data now goes only once neither
+the profile nor any main frame in the process holds it, so a script a page removes still goes from
+its subframes. This is QTBUG-62898, fixed in 5.9.2, come back. See
 [omaweb#988](https://github.com/villekivela/omaweb/issues/988). _A bug fix with a test. Submit as
 is._
 
@@ -395,7 +396,7 @@ extension manager rather than the delegate the draft proposes.
 
 ## Tests
 
-58 tests pass with the series applied. Seven of them fail on a stock build, which is why they are
+58 tests pass with the series applied. Six of them fail on a stock build, which is why they are
 worth having:
 
 - `serviceWorkerLocalization` fails
@@ -404,7 +405,6 @@ worth having:
 - `nativeMessaging` fails
 - `anExtensionOpensAPage` fails
 - `anOffscreenDocumentCanBeCreated` crashes, signal 11
-- `crossSiteNavigation` fails
 
 Patch 0015's eight cases live in Qt's own `tst_qwebengineurlrequestinterceptor`, and the gate runs
 only those, beside the extension tests. Patch 0016's case lives in Qt's `tst_certificateerror`,
@@ -456,12 +456,16 @@ and measuring the raised colour before it is rounded to 8 bits failed it at 4.49
 not sent to the page fails `roleAwareDarkModeFollowsAColorChange`, and a page's colour that does not
 fall back to its profile's fails `forceDarkModeColors`.
 
-Patch 0034's case, `crossSiteNavigation`, is in Qt's `tst_qwebenginescript`, and the gate runs it
-on the patched engine and in the stock pass. It follows a link from `127.0.0.1` to `localhost` with a
-click, then Back and Forward, and reads a page script's global in each document. With the renderer's
-script data dropped as a stock engine drops it, it fails on the first document after the link,
-where the global is undefined. A link followed by `runJavaScript` rather than a click cannot test
-Back: Chromium skips an entry left without a user gesture.
+Patch 0034's cases are in Qt's `tst_qwebenginescript`, and the gate runs them on the patched engine.
+`crossSiteNavigation` follows a link from `127.0.0.1` to `localhost` with a click, then Back and
+Forward, and reads a page script's global in each document. With the renderer's script data dropped
+as a stock engine drops it, it fails on the first document after the link, where the global is
+undefined, so the gate's stock pass runs it too. A link followed by `runJavaScript` rather than a
+click cannot test Back: Chromium skips an entry left without a user gesture.
+`removedScriptLeavesSubframes` guards the patch's first version, which kept a script's data while
+any frame held it, so a script the page removed could stay with its subframes. It passes on a stock
+engine and on both versions of the patch, because Chromium 140 gives a subframe a new frame for each
+of its documents, and it fails when the script is not removed.
 
 Patch 0018's nine cases restart a profile on the same storage path, disable and enable the
 extension, or load it again changed. They compile on the series without 0018. Five of the first six,
