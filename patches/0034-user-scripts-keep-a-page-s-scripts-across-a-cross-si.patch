@@ -1,0 +1,213 @@
+From 736fb5def02de817030683b57acb4cc985a81e36 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ville=20Kivel=C3=A4?=
+ <5814559+villekivela@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 05:06:57 +0000
+Subject: [PATCH] user scripts: keep a page's scripts across a cross-site
+ navigation
+
+A renderer keeps the data of its user scripts once per process, by
+script id, and drops a script's data when a main frame holding it is
+cleared or goes. A navigation to another site commits in a new main
+frame, made while the frame it replaces is still there, and both hold
+the page's scripts by the same ids. Where the two frames share a
+renderer process, the old frame going took the new frame's script data
+with it, so the first document after the navigation ran none of the
+page's scripts; RenderFrameHostChanged gave them back only once that
+document existed. Profile-wide scripts were not affected, and a reload
+ran the page's scripts again.
+
+A script's data is now dropped only once no frame in the process holds
+the script.
+
+This is QTBUG-62898 again, fixed in 5.9.2: a DocumentCreation script
+does not run after a page loads a URL from another domain.
+
+Task-number: QTBUG-62898
+---
+ .../renderer/user_resource_controller.cpp     | 32 ++++++----
+ src/core/renderer/user_resource_controller.h  |  2 +
+ .../widgets/qwebenginescript/CMakeLists.txt   |  1 +
+ .../qwebenginescript/tst_qwebenginescript.cpp | 62 +++++++++++++++++++
+ 4 files changed, 86 insertions(+), 11 deletions(-)
+
+diff --git a/src/core/renderer/user_resource_controller.cpp b/src/core/renderer/user_resource_controller.cpp
+index a1c9b0fe99..ed43caef28 100644
+--- a/src/core/renderer/user_resource_controller.cpp
++++ b/src/core/renderer/user_resource_controller.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <QRegularExpression>
+ 
++#include <algorithm>
+ #include <bitset>
+ 
+ namespace QtWebEngineCore {
+@@ -294,11 +295,24 @@ void UserResourceController::renderFrameDestroyed(content::RenderFrame *renderFr
+     FrameUserScriptMap::iterator it = m_frameUserScriptMap.find(renderFrame);
+     if (it == m_frameUserScriptMap.end()) // ASSERT maybe?
+         return;
+-    if (renderFrame->IsMainFrame()) {
+-        for (uint64_t id : std::as_const(it.value()))
++    const UserScriptList ids = it.value();
++    m_frameUserScriptMap.erase(it);
++    forgetUnheldScripts(ids);
++}
++
++// A script's data is kept once per process, by its id, and the same view's
++// main frame can be in the process twice: the frame a cross-site navigation
++// commits in is made while the one it replaces is still there, and given the
++// view's scripts then. The data goes only once no frame holds the script, so
++// the old frame leaving does not take the new one's scripts with it.
++void UserResourceController::forgetUnheldScripts(const UserScriptList &ids)
++{
++    for (uint64_t id : ids) {
++        const bool held = std::any_of(m_frameUserScriptMap.cbegin(), m_frameUserScriptMap.cend(),
++                                      [id](const UserScriptList &list) { return list.contains(id); });
++        if (!held)
+             m_scripts.remove(id);
+     }
+-    m_frameUserScriptMap.erase(it);
+ }
+ 
+ void UserResourceController::addScriptForFrame(const QtWebEngineCore::UserScriptData &script,
+@@ -322,8 +336,7 @@ void UserResourceController::removeScriptForFrame(const QtWebEngineCore::UserScr
+         return;
+ 
+     (*it).removeOne(script.scriptId);
+-    if (!frame || frame->IsMainFrame())
+-        m_scripts.remove(script.scriptId);
++    forgetUnheldScripts({ script.scriptId });
+ }
+ 
+ void UserResourceController::clearScriptsForFrame(content::RenderFrame *frame)
+@@ -331,12 +344,9 @@ void UserResourceController::clearScriptsForFrame(content::RenderFrame *frame)
+     FrameUserScriptMap::iterator it = m_frameUserScriptMap.find(frame);
+     if (it == m_frameUserScriptMap.end())
+         return;
+-    if (!frame || frame->IsMainFrame()) {
+-        for (uint64_t id : std::as_const(it.value()))
+-            m_scripts.remove(id);
+-    }
+-
+-    m_frameUserScriptMap.remove(frame);
++    const UserScriptList ids = it.value();
++    m_frameUserScriptMap.erase(it);
++    forgetUnheldScripts(ids);
+ }
+ 
+ void UserResourceController::AddScript(const QtWebEngineCore::UserScriptData &script)
+diff --git a/src/core/renderer/user_resource_controller.h b/src/core/renderer/user_resource_controller.h
+index e474095e63..b5cd73fa92 100644
+--- a/src/core/renderer/user_resource_controller.h
++++ b/src/core/renderer/user_resource_controller.h
+@@ -55,6 +55,8 @@ private:
+     void runScripts(QtWebEngineCore::UserScriptData::InjectionPoint, blink::WebLocalFrame *);
+ 
+     typedef QList<uint64_t> UserScriptList;
++    void forgetUnheldScripts(const UserScriptList &ids);
++
+     typedef QHash<const content::RenderFrame *, UserScriptList> FrameUserScriptMap;
+     FrameUserScriptMap m_frameUserScriptMap;
+     QHash<uint64_t, QtWebEngineCore::UserScriptData> m_scripts;
+diff --git a/tests/auto/widgets/qwebenginescript/CMakeLists.txt b/tests/auto/widgets/qwebenginescript/CMakeLists.txt
+index d0d499b84f..43961edf2c 100644
+--- a/tests/auto/widgets/qwebenginescript/CMakeLists.txt
++++ b/tests/auto/widgets/qwebenginescript/CMakeLists.txt
+@@ -8,6 +8,7 @@ qt_internal_add_test(tst_qwebenginescript
+         tst_qwebenginescript.cpp
+     LIBRARIES
+         Qt::WebEngineWidgets
++        Test::HttpServer
+         Test::Util
+ )
+ 
+diff --git a/tests/auto/widgets/qwebenginescript/tst_qwebenginescript.cpp b/tests/auto/widgets/qwebenginescript/tst_qwebenginescript.cpp
+index 1c2d761fb0..d0b4914a6f 100644
+--- a/tests/auto/widgets/qwebenginescript/tst_qwebenginescript.cpp
++++ b/tests/auto/widgets/qwebenginescript/tst_qwebenginescript.cpp
+@@ -26,6 +26,7 @@
+ #include <qwebenginesettings.h>
+ #include <qwebengineview.h>
+ #include <util.h>
++#include <httpserver.h>
+ #if QT_CONFIG(webengine_webchannel)
+ #include <QWebChannel>
+ #endif
+@@ -78,6 +79,7 @@ private Q_SLOTS:
+     void matchQrcUrl();
+     void injectionOrder();
+     void reloadWithSubframes();
++    void crossSiteNavigation();
+ };
+ 
+ void tst_QWebEngineScript::domEditing()
+@@ -806,6 +808,66 @@ void tst_QWebEngineScript::reloadWithSubframes()
+     QTRY_COMPARE(page.log.size(), 2);
+ }
+ 
++// A page's own scripts run in every document the page shows, also the first
++// one after a navigation to another site, which is made in a main frame of its
++// own while the frame it replaces is still there.
++void tst_QWebEngineScript::crossSiteNavigation()
++{
++    HttpServer server;
++    QUrl one;
++    QUrl two;
++    // Each page is a link to the other, over the whole of the page.
++    connect(&server, &HttpServer::newRequest, &server, [&](HttpReqRep *r) {
++        const QUrl &other = r->requestPath() == "/one.html" ? two : one;
++        r->setResponseHeader("Content-Type", "text/html");
++        r->setResponseBody("<html><body style='margin:0'><a href='" + other.toEncoded()
++                           + "' style='display:block;width:100vw;height:100vh'>"
++                           + r->requestPath() + "</a></body></html>");
++        r->sendResponse();
++    });
++    QVERIFY(server.start());
++    one = server.url("/one.html");
++    one.setHost("127.0.0.1");
++    two = server.url("/two.html");
++    two.setHost("localhost");
++
++    QWebEngineProfile profile;
++    QWebEnginePage page(&profile);
++    QWebEngineView view;
++    view.setPage(&page);
++    view.resize(400, 300);
++    view.show();
++    QVERIFY(QTest::qWaitForWindowExposed(&view));
++    QWebEngineScript script;
++    script.setInjectionPoint(QWebEngineScript::DocumentCreation);
++    script.setWorldId(QWebEngineScript::ApplicationWorld);
++    script.setSourceCode("globalThis.pageScript = location.pathname;");
++    page.scripts().insert(script);
++    QSignalSpy loaded(&page, &QWebEnginePage::loadFinished);
++    const auto ran = [&page] {
++        return evaluateJavaScriptSyncInWorld(&page, "globalThis.pageScript",
++                                             QWebEngineScript::ApplicationWorld);
++    };
++
++    page.load(one);
++    QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 1, 20000);
++    QCOMPARE(ran(), QVariant(QStringLiteral("/one.html")));
++    // Followed by a click, so Back has the page it left to return to.
++    QTRY_VERIFY(view.focusProxy());
++    QTest::mouseClick(view.focusProxy(), Qt::LeftButton, {}, QPoint(200, 150));
++    QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 2, 20000);
++    QCOMPARE(page.url(), two);
++    QCOMPARE(ran(), QVariant(QStringLiteral("/two.html")));
++    page.triggerAction(QWebEnginePage::Back);
++    QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 3, 20000);
++    QCOMPARE(page.url(), one);
++    QCOMPARE(ran(), QVariant(QStringLiteral("/one.html")));
++    page.triggerAction(QWebEnginePage::Forward);
++    QTRY_COMPARE_WITH_TIMEOUT(loaded.size(), 4, 20000);
++    QCOMPARE(page.url(), two);
++    QCOMPARE(ran(), QVariant(QStringLiteral("/two.html")));
++}
++
+ QTEST_MAIN(tst_QWebEngineScript)
+ 
+ #include "tst_qwebenginescript.moc"
+-- 
+2.56.0
+

@@ -1,6 +1,6 @@
 # QtWebEngine extension patches
 
-Thirty-three patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
+Thirty-four patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
 two add API that Omaweb's content blocking and certificate view ask for, one restores a trace macro
 that slowed every page, one keeps an offscreen document from crashing the engine as it selects text,
 one keeps the content scripts any extension registers across a restart, one keeps a profile from
@@ -10,15 +10,16 @@ a page hear what its passkeys can reach in a build without Bluetooth, one answer
 subscription the same in a window that keeps nothing, one lets a page write to the clipboard during
 a click without a question, one gives every page Chrome's `chrome.app`, `chrome.csi` and
 `chrome.loadTimes`, one lets the engine link without X11, one gives the application a debugging
-session of one page that cannot reach any other, one lets it say which tab the reader selected, and
-one draws a darkened page by the role each colour plays. Base is the released
+session of one page that cannot reach any other, one lets it say which tab the reader selected, one
+draws a darkened page by the role each colour plays, and one keeps a page's own scripts in the first
+document after a navigation to another site. Base is the released
 `qtwebengine-everywhere-src-6.140.0` tarball.
 
 Built for [omaweb#344](https://github.com/villekivela/omaweb/issues/344), which asks whether Omaweb
 can host Bitwarden and 1Password. The findings live in `docs/research/password-manager-extensions.md`
 in that repository.
 
-Ten of the thirty-three are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
+Eleven of the thirty-four are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
 rest wait on one question to Qt, in `upstream/QTBUG-draft.md`. If Qt takes the work, this repository
 is deleted rather than maintained.
 
@@ -369,6 +370,18 @@ repaints a page already showing, with no reload. Unset, they are Dark Reader's `
 colours with it ([omaweb#975](https://github.com/villekivela/omaweb/issues/975)). _New API and a new
 algorithm, general rather than Omaweb's. Propose it as is._
 
+**0034, keep a page's scripts across a cross-site navigation.** A renderer keeps the data of its
+user scripts once per process, by script id, and dropped a script's data when a main frame holding
+it was cleared or went. A navigation to another site commits in a new main frame, made while the one
+it replaces is still there, and both hold the page's scripts by the same ids. Where the two share a
+renderer process, the old frame going took the new frame's script data with it, so the first
+document after a link to another site, or after Back or Forward across sites, ran none of the page's
+own scripts: `QWebEnginePage::scripts()` and `WebEngineView.userScripts`. Profile-wide scripts were
+not affected, and a reload ran the page's scripts again. A script's data now goes only once no frame
+in the process holds it. This is QTBUG-62898, fixed in 5.9.2, come back. See
+[omaweb#988](https://github.com/villekivela/omaweb/issues/988). _A bug fix with a test. Submit as
+is._
+
 ## The open question
 
 `TabsDelegateQt` is internal, and `ExtensionsBrowserClientQt` fills it by treating every page of the
@@ -382,7 +395,7 @@ extension manager rather than the delegate the draft proposes.
 
 ## Tests
 
-58 tests pass with the series applied. Six of them fail on a stock build, which is why they are
+58 tests pass with the series applied. Seven of them fail on a stock build, which is why they are
 worth having:
 
 - `serviceWorkerLocalization` fails
@@ -391,6 +404,7 @@ worth having:
 - `nativeMessaging` fails
 - `anExtensionOpensAPage` fails
 - `anOffscreenDocumentCanBeCreated` crashes, signal 11
+- `crossSiteNavigation` fails
 
 Patch 0015's eight cases live in Qt's own `tst_qwebengineurlrequestinterceptor`, and the gate runs
 only those, beside the extension tests. Patch 0016's case lives in Qt's `tst_certificateerror`,
@@ -441,6 +455,13 @@ Leaving text at the colour its mapping gives fails `roleAwareDarkModeRaisesTextC
 and measuring the raised colour before it is rounded to 8 bits failed it at 4.49:1. A colour that is
 not sent to the page fails `roleAwareDarkModeFollowsAColorChange`, and a page's colour that does not
 fall back to its profile's fails `forceDarkModeColors`.
+
+Patch 0034's case, `crossSiteNavigation`, is in Qt's `tst_qwebenginescript`, and the gate runs it
+on the patched engine and in the stock pass. It follows a link from `127.0.0.1` to `localhost` with a
+click, then Back and Forward, and reads a page script's global in each document. With the renderer's
+script data dropped as a stock engine drops it, it fails on the first document after the link,
+where the global is undefined. A link followed by `runJavaScript` rather than a click cannot test
+Back: Chromium skips an entry left without a user gesture.
 
 Patch 0018's nine cases restart a profile on the same storage path, disable and enable the
 extension, or load it again changed. They compile on the series without 0018. Five of the first six,
