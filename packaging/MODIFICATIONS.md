@@ -9,7 +9,7 @@ this file is for.
 
 ## What changed
 
-Thirty-three patches, applied in order to the released source. Thirteen add the part of Chromium's
+Thirty-four patches, applied in order to the released source. Thirteen add the part of Chromium's
 extension runtime that QtWebEngine compiles out: renderer bindings, the `tabs`, `windows`,
 `permissions`, `scripting`, `notifications` and `webNavigation` namespaces behind an embedder
 delegate, native messaging, and web accessible resources. Five of those are bug fixes in Qt's own
@@ -51,11 +51,14 @@ page or the browser. It reaches only the children its page's auto-attach brings:
 workers and the service worker whose scope holds the page. The thirty-second adds
 `QWebEngineExtensionManager::setSelectedPage`, through which the application says which of its tabs
 the reader is using, so an extension asking for the active tab is answered with that page rather
-than with the last page on show. The last adds a fifth algorithm to Chromium's forced dark mode,
-chosen with `--dark-mode-settings=InversionAlgorithm=4`, which maps each colour by the role it is
-drawn in, toward a ground colour and a text colour, after Dark Reader's colour functions (MIT
+than with the last page on show. The thirty-third adds a fifth algorithm to Chromium's forced dark
+mode, chosen with `--dark-mode-settings=InversionAlgorithm=4`, which maps each colour by the role it
+is drawn in, toward a ground colour and a text colour, after Dark Reader's colour functions (MIT
 licensed), and `QWebEngineSettings::setForceDarkModeGroundColor` and `setForceDarkModeTextColor`
 with their Qt Quick properties, through which the application gives each page those two colours.
+The last keeps a page's own user scripts in the first document after a navigation to another site,
+which a renderer lost when the frame the navigation left went from the same process. It is a bug fix
+in Qt's own code.
 
 On x86_64 the engine is built with clang and LLD, with ThinLTO and Chrome's own PGO profile for its
 Chromium, where Qt's build would use GCC. On aarch64 it is built with GCC, as Qt's is.

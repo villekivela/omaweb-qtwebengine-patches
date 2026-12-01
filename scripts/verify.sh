@@ -268,6 +268,26 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
+# Patch 0034 keeps a page's own scripts in the first document after a navigation to another site,
+# so its cases live in Qt's script test. crossSiteNavigation fails on a stock engine, so it runs in
+# the stock pass below as well. removedScriptLeavesSubframes passes there and guards the patch.
+script="$tree/build/tests/auto/widgets/qwebenginescript/tst_qwebenginescript"
+script_cases="crossSiteNavigation"
+[ -x "$script" ] || "$tree/build.sh" tst_qwebenginescript
+
+echo "=== patched engine, a page's scripts after a navigation to another site"
+# shellcheck disable=SC2086 # one argument per case
+if env "$path_var=$tree/build/lib" \
+    ${helper:+QTWEBENGINEPROCESS_PATH="$helper"} \
+    ${resources:+QTWEBENGINE_RESOURCES_PATH="$resources"} \
+    ${locales:+QTWEBENGINE_LOCALES_PATH="$locales"} \
+    "$script" $script_cases removedScriptLeavesSubframes -nocrashhandler -o -,txt 2>&1
+then
+    :
+else
+    echo "  the test did not finish cleanly, exit $?"
+fi
+
 echo "=== stock engine, where each of these must fail or crash"
 if [ ! -e "$stock/qt6/QtWebEngineProcess" ] && [ ! -e "$stock/QtWebEngineProcess" ] \
     && [ ! -d "$stock/QtWebEngineCore.framework" ]
@@ -284,12 +304,14 @@ redrawAfterAPageStartsUnderAnotherScheme svgRanksAboveARasterBesideIt \
 svgRanksAboveARasterDeclaredAfterIt"
 for case in serviceWorkerLocalization enableAfterStoragePathChange tabsWindowsAndScripting \
     nativeMessaging anExtensionUsesTheClipboardItsPermissionsAllow \
-    anOffscreenDocumentCanSelectText $stock_favicon_cases $page_cases $permission_cases
+    anOffscreenDocumentCanSelectText $stock_favicon_cases $page_cases $permission_cases \
+    $script_cases
 do
     program="$test"
     case " $favicon_cases " in *" $case "*) program="$favicon" ;; esac
     case " $page_cases " in *" $case "*) program="$page" ;; esac
     case " $permission_cases " in *" $case "*) program="$permission" ;; esac
+    case " $script_cases " in *" $case "*) program="$script" ;; esac
     output=$(env "$path_var=$stock" "$program" "$case" -nocrashhandler -o -,txt 2>&1) \
         && status=0 || status=$?
     verdict=$(echo "$output" | grep -E "^(PASS|FAIL).*$case" | head -1 | cut -d: -f1 | tr -d ' ')
