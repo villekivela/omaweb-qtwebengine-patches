@@ -175,10 +175,11 @@ fi
 
 # Three patches change what a page hears: what its passkeys can reach (0024), how a push
 # subscription is answered (0025) and what window.chrome holds (0029). Their cases live in Qt's
-# page test, and only they run.
+# page test, and only they run, with 0035's: a page's renderer kept alive as it replaces a style
+# sheet whose rules it has read only in part. Qt builds no Blink unit tests to carry that one.
 page="$tree/build/tests/auto/widgets/qwebenginepage/tst_qwebenginepage"
 page_cases="clientCapabilitiesAnswerWithoutBluetooth pushSubscribeAnswersAlikeOffTheRecord \
-windowChromeAnswersAsChromeDoes"
+windowChromeAnswersAsChromeDoes replaceStyleSheetWithUnreadRules"
 # The stock run below reads the first result line of each case, so 0025's case lists its
 # off-the-record row first, the one a stock engine fails.
 # Patch 0025 has a control beside its case: a notifications request still reaches the

@@ -9,7 +9,7 @@ this file is for.
 
 ## What changed
 
-Thirty-four patches, applied in order to the released source. Thirteen add the part of Chromium's
+Thirty-five patches, applied in order to the released source. Thirteen add the part of Chromium's
 extension runtime that QtWebEngine compiles out: renderer bindings, the `tabs`, `windows`,
 `permissions`, `scripting`, `notifications` and `webNavigation` namespaces behind an embedder
 delegate, native messaging, and web accessible resources. Five of those are bug fixes in Qt's own
@@ -56,9 +56,11 @@ mode, chosen with `--dark-mode-settings=InversionAlgorithm=4`, which maps each c
 is drawn in, toward a ground colour and a text colour, after Dark Reader's colour functions (MIT
 licensed), and `QWebEngineSettings::setForceDarkModeGroundColor` and `setForceDarkModeTextColor`
 with their Qt Quick properties, through which the application gives each page those two colours.
-The last keeps a page's own user scripts in the first document after a navigation to another site,
-which a renderer lost when the frame the navigation left went from the same process. It is a bug fix
-in Qt's own code.
+The thirty-fourth keeps a page's own user scripts in the first document after a navigation to
+another site, which a renderer lost when the frame the navigation left went from the same process.
+It is a bug fix in Qt's own code. The last is Chromium's own fix, `b22873295b4f`, which keeps a
+page's renderer alive when it replaces the text of a style sheet whose rules it has read only in
+part.
 
 On x86_64 the engine is built with clang and LLD, with ThinLTO and Chrome's own PGO profile for its
 Chromium, where Qt's build would use GCC. On aarch64 it is built with GCC, as Qt's is.

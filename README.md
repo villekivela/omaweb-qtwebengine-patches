@@ -1,6 +1,6 @@
 # QtWebEngine extension patches
 
-Thirty-four patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
+Thirty-five patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
 two add API that Omaweb's content blocking and certificate view ask for, one restores a trace macro
 that slowed every page, one keeps an offscreen document from crashing the engine as it selects text,
 one keeps the content scripts any extension registers across a restart, one keeps a profile from
@@ -11,15 +11,16 @@ subscription the same in a window that keeps nothing, one lets a page write to t
 a click without a question, one gives every page Chrome's `chrome.app`, `chrome.csi` and
 `chrome.loadTimes`, one lets the engine link without X11, one gives the application a debugging
 session of one page that cannot reach any other, one lets it say which tab the reader selected, one
-draws a darkened page by the role each colour plays, and one keeps a page's own scripts in the first
-document after a navigation to another site. Base is the released
+draws a darkened page by the role each colour plays, one keeps a page's own scripts in the first
+document after a navigation to another site, and one keeps a page's renderer alive when it replaces
+a style sheet whose rules it has read only in part. Base is the released
 `qtwebengine-everywhere-src-6.140.0` tarball.
 
 Built for [omaweb#344](https://github.com/villekivela/omaweb/issues/344), which asks whether Omaweb
 can host Bitwarden and 1Password. The findings live in `docs/research/password-manager-extensions.md`
 in that repository.
 
-Eleven of the thirty-four are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
+Twelve of the thirty-five are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
 rest wait on one question to Qt, in `upstream/QTBUG-draft.md`. If Qt takes the work, this repository
 is deleted rather than maintained.
 
@@ -383,6 +384,16 @@ its subframes. This is QTBUG-62898, fixed in 5.9.2, come back. See
 [omaweb#988](https://github.com/villekivela/omaweb/issues/988). _A bug fix with a test. Submit as
 is._
 
+**0035, keep the renderer alive when a sheet with unread rules is replaced.** A style sheet keeps a
+CSSOM wrapper for each rule a script has read, and an empty slot for each rule it has not.
+Replacing the sheet's text detaches the wrappers, and since Qt's backport of Chromium
+`458bc999e859` for CVE-2026-11076 it did so without looking for the empty slots, so the renderer
+died on the first one. Reading one of two rules and calling `replaceSync()` was enough, from any
+page. This is Chromium `b22873295b4f` (crbug.com/505257136), the fix upstream made two weeks after
+the change the backport brought in, with its unit test. See
+[omaweb#994](https://github.com/villekivela/omaweb/issues/994). _Chromium's own fix, missing from
+Qt's 140-based branch. Report it to Qt for a backport._
+
 ## The open question
 
 `TabsDelegateQt` is internal, and `ExtensionsBrowserClientQt` fills it by treating every page of the
@@ -466,6 +477,11 @@ click cannot test Back: Chromium skips an entry left without a user gesture.
 any frame held it, so a script the page removed could stay with its subframes. It passes on a stock
 engine and on both versions of the patch, because Chromium 140 gives a subframe a new frame for each
 of its documents, and it fails when the script is not removed.
+
+Patch 0035's case is in Qt's `tst_qwebenginepage`, since Qt builds no Blink unit tests.
+`replaceStyleSheetWithUnreadRules` replaces a constructed sheet's text after reading one of its two
+rules and asks the page for the result. A stock engine's renderer dies there, so the page never
+answers, and the gate's stock pass runs it too.
 
 Patch 0018's nine cases restart a profile on the same storage path, disable and enable the
 extension, or load it again changed. They compile on the series without 0018. Five of the first six,
