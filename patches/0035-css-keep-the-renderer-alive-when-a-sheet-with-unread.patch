@@ -1,0 +1,113 @@
+From 4d72f1c1f55d51db6179c162224b6f377ce995c9 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ville=20Kivel=C3=A4?=
+ <5814559+villekivela@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 15:41:23 +0000
+Subject: [PATCH] css: keep the renderer alive when a sheet with unread rules
+ is replaced
+
+A style sheet keeps a CSSOM wrapper for each of its rules that a script
+has read, and an empty slot for each rule it has not. Replacing the
+sheet's text detaches the wrappers from the sheet, and since the
+backport of Chromium 458bc999e859 for CVE-2026-11076 it did so without
+looking for the empty slots, so the first one dereferenced null and the
+renderer died. Two lines of page script are enough: read one of two
+rules, then replaceSync().
+
+This is Chromium b22873295b4f ("Handle nullptr values in
+CSSStyleSheet::DetachCSSOMWrappers", crbug.com/505257136), the fix
+upstream made two weeks after the change the backport brought in, with
+its unit test. Qt does not build Blink's unit tests, so
+tst_QWebEnginePage::replaceStyleSheetWithUnreadRules runs the same
+script on a page.
+---
+ .../renderer/core/css/css_style_sheet.cc      |  4 +++-
+ .../renderer/core/css/css_style_sheet_test.cc | 17 +++++++++++++
+ .../qwebenginepage/tst_qwebenginepage.cpp     | 24 +++++++++++++++++++
+ 3 files changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet.cc b/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet.cc
+index 8f5a5ea0e6..63d84e5695 100644
+--- a/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet.cc
++++ b/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet.cc
+@@ -314,7 +314,9 @@ void CSSStyleSheet::ReattachChildRuleCSSOMWrappers() {
+ 
+ void CSSStyleSheet::DetachCSSOMWrappers() {
+   for (Member<CSSRule>& wrapper : child_rule_cssom_wrappers_) {
+-    wrapper->SetParentStyleSheet(nullptr);
++    if (wrapper) {
++      wrapper->SetParentStyleSheet(nullptr);
++    }
+   }
+ }
+ 
+diff --git a/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet_test.cc b/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet_test.cc
+index d11cce115a..17931dcf31 100644
+--- a/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet_test.cc
++++ b/src/3rdparty/chromium/third_party/blink/renderer/core/css/css_style_sheet_test.cc
+@@ -147,4 +147,21 @@ TEST_F(CSSStyleSheetTest, AdoptedStyleSheetMediaQueryEvalChange) {
+       blue->GetComputedStyle()->VisitedDependentColor(GetCSSPropertyColor()));
+ }
+ 
++
++TEST_F(CSSStyleSheetTest, DetachCSSOMWrappersWithNullEntries) {
++  auto* sheet = CSSStyleSheet::Create(
++      GetDocument(), CSSStyleSheetInit::Create(), ASSERT_NO_EXCEPTION);
++  sheet->replaceSync(".a { color: red; } .b { color: green; }",
++                     ASSERT_NO_EXCEPTION);
++  EXPECT_EQ(sheet->length(), 2u);
++
++  sheet->item(0);
++  // child_rule_cssom_wrappers_[0] is non-nullptr
++  // child_rule_cssom_wrappers_[1] is nullptr
++
++  // Call DetachCSSOMWrappers via replaceSync.
++  sheet->replaceSync(".c { color: blue; }", ASSERT_NO_EXCEPTION);
++  EXPECT_EQ(sheet->length(), 1u);
++}
++
+ }  // namespace blink
+diff --git a/tests/auto/widgets/qwebenginepage/tst_qwebenginepage.cpp b/tests/auto/widgets/qwebenginepage/tst_qwebenginepage.cpp
+index 3af7472f29..c46c383c59 100644
+--- a/tests/auto/widgets/qwebenginepage/tst_qwebenginepage.cpp
++++ b/tests/auto/widgets/qwebenginepage/tst_qwebenginepage.cpp
+@@ -275,6 +275,7 @@ private Q_SLOTS:
+     void openNewTabInDifferentProfile();
+     void renderProcessCrashed();
+     void renderProcessPid();
++    void replaceStyleSheetWithUnreadRules();
+     void backgroundColor();
+     void popupOnTransparentBackground();
+     void audioMuted();
+@@ -4945,6 +4946,29 @@ void tst_QWebEnginePage::renderProcessPid()
+     QCOMPARE(m_page->renderProcessPid(), 0);
+ }
+ 
++// A constructed style sheet keeps a CSSOM wrapper for each rule a script has
++// read and none for the rest. Replacing its text must leave the renderer alive
++// whichever rules were read.
++void tst_QWebEnginePage::replaceStyleSheetWithUnreadRules()
++{
++    QWebEnginePage page;
++    bool crashed = false;
++    connect(&page, &QWebEnginePage::renderProcessTerminated, [&]() { crashed = true; });
++    QSignalSpy loaded(&page, &QWebEnginePage::loadFinished);
++    page.setHtml(QStringLiteral("<html><body></body></html>"));
++    QTRY_COMPARE(loaded.size(), 1);
++
++    const QVariant rules = evaluateJavaScriptSync(&page, QStringLiteral(
++            "(() => { const sheet = new CSSStyleSheet();"
++            " sheet.replaceSync('.a { color: red; } .b { color: green; }');"
++            " sheet.cssRules[0];"
++            " sheet.replaceSync('.c { color: blue; }');"
++            " return sheet.cssRules.length; })()"));
++
++    QVERIFY(!crashed);
++    QCOMPARE(rules, QVariant(1));
++}
++
+ class FileSelectionTestPage : public QWebEnginePage {
+ public:
+     FileSelectionTestPage() : m_tempDir(QDir::tempPath() + "/tst_qwebenginepage-XXXXXX") { }
+-- 
+2.56.0
+
