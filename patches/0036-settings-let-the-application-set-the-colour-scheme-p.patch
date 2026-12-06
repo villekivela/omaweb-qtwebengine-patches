@@ -1,0 +1,411 @@
+From f6f6a4a25726706c92088c56ddbc97bf10a9183e Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ville=20Kivel=C3=A4?=
+ <5814559+villekivela@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 09:37:28 +0000
+Subject: [PATCH] settings: let the application set the colour scheme pages
+ read
+
+A page is told the colour scheme QStyleHints::colorScheme() reports,
+which is the platform theme's answer, and the engine reads it again for
+every page it makes. A platform theme may not take
+QStyleHints::setColorScheme(): Qt's base theme drops it, and so does
+qtengine, which Omarchy 4.6 sets for every Qt application. There an
+application in a dark theme had no way to tell its pages so, and every
+page was told light.
+
+QWebEngineSettings::setPreferredColorScheme() and the Qt Quick property
+WebEngineSettings.preferredColorScheme set the scheme a page is told:
+what prefers-color-scheme matches, which side a page that declares
+color-scheme: light dark is drawn in, and the scheme of its root
+scrollbar. A page's settings take their profile's, as the darkening
+colours do, and Qt::ColorScheme::Unknown leaves the scheme to the
+platform. It is applied last whenever a page's preferences are worked
+out, a native theme update included, so a later answer from the
+platform does not undo it, and a change reaches a page on show with no
+reload.
+
+tst_QWebEngineSettings covers it under the offscreen platform, whose
+theme drops the request: the inheritance, a page made before and after
+a change, a page's own scheme over its profile's, and a profile's
+scheme held while the platform announces dark and then light.
+---
+ src/core/api/qwebenginesettings.cpp           |  37 ++++++
+ src/core/api/qwebenginesettings.h             |   3 +
+ src/core/web_engine_settings.cpp              |  24 ++++
+ src/core/web_engine_settings.h                |   3 +
+ .../api/qquickwebenginesettings.cpp           |  33 ++++++
+ .../api/qquickwebenginesettings_p.h           |   5 +
+ .../tst_qwebenginesettings.cpp                | 110 ++++++++++++++++++
+ tests/auto/quick/publicapi/tst_publicapi.cpp  |   3 +
+ 8 files changed, 218 insertions(+)
+
+diff --git a/src/core/api/qwebenginesettings.cpp b/src/core/api/qwebenginesettings.cpp
+index eac7cb80ff..b1dce1062f 100644
+--- a/src/core/api/qwebenginesettings.cpp
++++ b/src/core/api/qwebenginesettings.cpp
+@@ -183,4 +183,41 @@ QColor QWebEngineSettings::forceDarkModeTextColor() const
+     return d_ptr->forceDarkModeTextColor();
+ }
+ 
++/*!
++    \since 6.140
++
++    Sets the color scheme pages are told the user prefers to \a scheme: what
++    the \c{prefers-color-scheme} media query matches, which side a page that
++    declares \c{color-scheme: light dark} is drawn in, and the color scheme of
++    the page's root scrollbar.
++
++    Without it, pages are told the scheme QStyleHints::colorScheme() reports,
++    which is the platform theme's answer, and a platform theme may not take
++    QStyleHints::setColorScheme(). A scheme set here holds whatever the
++    platform reports, including when it reports a change.
++
++    Qt::ColorScheme::Unknown leaves the scheme to the parent settings, and
++    where no settings set it, to the platform. A change reaches a page that is
++    already showing, with no reload.
++
++    \sa preferredColorScheme()
++*/
++void QWebEngineSettings::setPreferredColorScheme(Qt::ColorScheme scheme)
++{
++    d_ptr->setPreferredColorScheme(scheme);
++}
++
++/*!
++    \since 6.140
++
++    Returns the color scheme pages are told the user prefers, or
++    Qt::ColorScheme::Unknown where no settings set one.
++
++    \sa setPreferredColorScheme()
++*/
++Qt::ColorScheme QWebEngineSettings::preferredColorScheme() const
++{
++    return d_ptr->preferredColorScheme();
++}
++
+ QT_END_NAMESPACE
+diff --git a/src/core/api/qwebenginesettings.h b/src/core/api/qwebenginesettings.h
+index 6b472fa075..a280aa4380 100644
+--- a/src/core/api/qwebenginesettings.h
++++ b/src/core/api/qwebenginesettings.h
+@@ -122,6 +122,9 @@ public:
+     void setForceDarkModeTextColor(const QColor &color);
+     QColor forceDarkModeTextColor() const;
+ 
++    void setPreferredColorScheme(Qt::ColorScheme scheme);
++    Qt::ColorScheme preferredColorScheme() const;
++
+ private:
+     explicit QWebEngineSettings(QWebEngineSettings *parentSettings = nullptr);
+     void setParentSettings(QWebEngineSettings *parentSettings);
+diff --git a/src/core/web_engine_settings.cpp b/src/core/web_engine_settings.cpp
+index 345e1929d3..285273124d 100644
+--- a/src/core/web_engine_settings.cpp
++++ b/src/core/web_engine_settings.cpp
+@@ -243,6 +243,19 @@ QColor WebEngineSettings::forceDarkModeGroundColor() const
+     return parentSettings->forceDarkModeGroundColor();
+ }
+ 
++void WebEngineSettings::setPreferredColorScheme(Qt::ColorScheme scheme)
++{
++    m_preferredColorScheme = scheme;
++    scheduleApplyRecursively();
++}
++
++Qt::ColorScheme WebEngineSettings::preferredColorScheme() const
++{
++    if (m_preferredColorScheme != Qt::ColorScheme::Unknown || !parentSettings)
++        return m_preferredColorScheme;
++    return parentSettings->preferredColorScheme();
++}
++
+ QColor WebEngineSettings::forceDarkModeTextColor() const
+ {
+     if (m_forceDarkModeTextColor.isValid() || !parentSettings)
+@@ -366,6 +379,7 @@ void WebEngineSettings::initDefaults()
+     m_imageAnimationPolicy = QWebEngineSettings::ImageAnimationPolicy::Inherited;
+     m_forceDarkModeGroundColor = QColor();
+     m_forceDarkModeTextColor = QColor();
++    m_preferredColorScheme = Qt::ColorScheme::Unknown;
+ }
+ 
+ void WebEngineSettings::scheduleApply()
+@@ -487,6 +501,16 @@ void WebEngineSettings::applySettingsToWebPreferences(blink::web_pref::WebPrefer
+             break;
+         }
+     }
++    // The application's scheme, over the platform's. This runs last whenever
++    // the preferences are worked out again, a native theme update included, so
++    // nothing the platform reports later undoes it.
++    if (const Qt::ColorScheme scheme = preferredColorScheme(); scheme != Qt::ColorScheme::Unknown) {
++        const auto preferred = scheme == Qt::ColorScheme::Dark
++                ? blink::mojom::PreferredColorScheme::kDark
++                : blink::mojom::PreferredColorScheme::kLight;
++        prefs->preferred_color_scheme = preferred;
++        prefs->preferred_root_scrollbar_color_scheme = preferred;
++    }
+ 
+     // Apply native CaptionStyle parameters.
+     std::optional<ui::CaptionStyle> style;
+diff --git a/src/core/web_engine_settings.h b/src/core/web_engine_settings.h
+index 8428a718bf..4aaf760a3a 100644
+--- a/src/core/web_engine_settings.h
++++ b/src/core/web_engine_settings.h
+@@ -75,6 +75,8 @@ public:
+     void setForceDarkModeTextColor(const QColor &color);
+     QColor forceDarkModeGroundColor() const;
+     QColor forceDarkModeTextColor() const;
++    void setPreferredColorScheme(Qt::ColorScheme scheme);
++    Qt::ColorScheme preferredColorScheme() const;
+ 
+     void scheduleApply();
+ 
+@@ -107,6 +109,7 @@ private:
+     QWebEngineSettings::ImageAnimationPolicy m_imageAnimationPolicy;
+     QColor m_forceDarkModeGroundColor;
+     QColor m_forceDarkModeTextColor;
++    Qt::ColorScheme m_preferredColorScheme = Qt::ColorScheme::Unknown;
+ 
+     friend class WebContentsAdapter;
+ };
+diff --git a/src/webenginequick/api/qquickwebenginesettings.cpp b/src/webenginequick/api/qquickwebenginesettings.cpp
+index 1bcbba4a88..6667fb1a14 100644
+--- a/src/webenginequick/api/qquickwebenginesettings.cpp
++++ b/src/webenginequick/api/qquickwebenginesettings.cpp
+@@ -630,6 +630,39 @@ void QQuickWebEngineSettings::resetForceDarkModeTextColor()
+     setForceDarkModeTextColor(QColor());
+ }
+ 
++/*!
++    \qmlproperty enumeration WebEngineSettings::preferredColorScheme
++    \since QtWebEngine 6.140
++
++    The color scheme pages are told the user prefers: what the
++    \c{prefers-color-scheme} media query matches and which side a page that
++    declares \c{color-scheme: light dark} is drawn in. It holds whatever the
++    platform theme reports.
++
++    \c Qt.ColorScheme.Unknown, the default, or a reset with \c undefined,
++    leaves it to the profile, and where no settings set it, to the platform. A
++    change reaches a page that is already showing, with no reload.
++
++    \sa QWebEngineSettings::setPreferredColorScheme()
++*/
++Qt::ColorScheme QQuickWebEngineSettings::preferredColorScheme() const
++{
++    return d_ptr->preferredColorScheme();
++}
++
++void QQuickWebEngineSettings::setPreferredColorScheme(Qt::ColorScheme scheme)
++{
++    const Qt::ColorScheme was = d_ptr->preferredColorScheme();
++    d_ptr->setPreferredColorScheme(scheme);
++    if (was != d_ptr->preferredColorScheme())
++        Q_EMIT preferredColorSchemeChanged();
++}
++
++void QQuickWebEngineSettings::resetPreferredColorScheme()
++{
++    setPreferredColorScheme(Qt::ColorScheme::Unknown);
++}
++
+ /*!
+     \qmlproperty string WebEngineSettings::defaultTextEncoding
+     \since QtWebEngine 1.2
+diff --git a/src/webenginequick/api/qquickwebenginesettings_p.h b/src/webenginequick/api/qquickwebenginesettings_p.h
+index 494c22930e..c346606447 100644
+--- a/src/webenginequick/api/qquickwebenginesettings_p.h
++++ b/src/webenginequick/api/qquickwebenginesettings_p.h
+@@ -69,6 +69,7 @@ class Q_WEBENGINEQUICK_EXPORT QQuickWebEngineSettings : public QObject {
+     Q_PROPERTY(bool trimAccessibilityIdentifiers READ trimAccessibilityIdentifiers WRITE setTrimAccessibilityIdentifiers NOTIFY trimAccessibilityIdentifiersChanged REVISION(6,11) FINAL)
+     Q_PROPERTY(QColor forceDarkModeGroundColor READ forceDarkModeGroundColor WRITE setForceDarkModeGroundColor RESET resetForceDarkModeGroundColor NOTIFY forceDarkModeGroundColorChanged REVISION(6,140) FINAL)
+     Q_PROPERTY(QColor forceDarkModeTextColor READ forceDarkModeTextColor WRITE setForceDarkModeTextColor RESET resetForceDarkModeTextColor NOTIFY forceDarkModeTextColorChanged REVISION(6,140) FINAL)
++    Q_PROPERTY(Qt::ColorScheme preferredColorScheme READ preferredColorScheme WRITE setPreferredColorScheme RESET resetPreferredColorScheme NOTIFY preferredColorSchemeChanged REVISION(6,140) FINAL)
+ 
+     QML_NAMED_ELEMENT(WebEngineSettings)
+     QML_ADDED_IN_VERSION(1, 1)
+@@ -136,6 +137,7 @@ public:
+     bool trimAccessibilityIdentifiers() const;
+     QColor forceDarkModeGroundColor() const;
+     QColor forceDarkModeTextColor() const;
++    Qt::ColorScheme preferredColorScheme() const;
+ 
+     void setAutoLoadImages(bool on);
+     void setJavascriptEnabled(bool on);
+@@ -182,6 +184,8 @@ public:
+     void setForceDarkModeTextColor(const QColor &color);
+     void resetForceDarkModeGroundColor();
+     void resetForceDarkModeTextColor();
++    void setPreferredColorScheme(Qt::ColorScheme scheme);
++    void resetPreferredColorScheme();
+ 
+ signals:
+     void autoLoadImagesChanged();
+@@ -227,6 +231,7 @@ signals:
+     Q_REVISION(6,11) void trimAccessibilityIdentifiersChanged();
+     Q_REVISION(6,140) void forceDarkModeGroundColorChanged();
+     Q_REVISION(6,140) void forceDarkModeTextColorChanged();
++    Q_REVISION(6,140) void preferredColorSchemeChanged();
+ 
+ private:
+     explicit QQuickWebEngineSettings(QQuickWebEngineSettings *parentSettings = nullptr);
+diff --git a/tests/auto/core/qwebenginesettings/tst_qwebenginesettings.cpp b/tests/auto/core/qwebenginesettings/tst_qwebenginesettings.cpp
+index 1414fa04a5..c518f188b0 100644
+--- a/tests/auto/core/qwebenginesettings/tst_qwebenginesettings.cpp
++++ b/tests/auto/core/qwebenginesettings/tst_qwebenginesettings.cpp
+@@ -28,6 +28,7 @@
+ #include <QtGui/qclipboard.h>
+ #include <QtGui/qguiapplication.h>
+ #include <QtGui/qpointingdevice.h>
++#include <QtGui/qstylehints.h>
+ #include <QtWebEngineWidgets/qwebengineview.h>
+ 
+ // The role-aware algorithm is the process's, read once when the engine starts,
+@@ -61,6 +62,9 @@ private Q_SLOTS:
+     void roleAwareDarkMode();
+     void roleAwareDarkModeRaisesTextContrast();
+     void roleAwareDarkModeFollowsAColorChange();
++    void preferredColorScheme();
++    void preferredColorSchemeReachesPages();
++    void preferredColorSchemeHoldsAgainstThePlatform();
+     void javaScriptTouchEvents_data();
+     void javaScriptTouchEvents();
+ };
+@@ -502,6 +506,112 @@ void tst_QWebEngineSettings::roleAwareDarkModeFollowsAColorChange()
+     QCOMPARE(loadStartedSpy.size(), 0);
+ }
+ 
++void tst_QWebEngineSettings::preferredColorScheme()
++{
++    QWebEngineProfile profile;
++    QWebEnginePage page(&profile);
++
++    // Unset, the platform's applies.
++    QCOMPARE(page.settings()->preferredColorScheme(), Qt::ColorScheme::Unknown);
++
++    // A page takes its profile's until it sets its own.
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Dark);
++    QCOMPARE(page.settings()->preferredColorScheme(), Qt::ColorScheme::Dark);
++    page.settings()->setPreferredColorScheme(Qt::ColorScheme::Light);
++    QCOMPARE(page.settings()->preferredColorScheme(), Qt::ColorScheme::Light);
++
++    // Unknown is the parent's again.
++    page.settings()->setPreferredColorScheme(Qt::ColorScheme::Unknown);
++    QCOMPARE(page.settings()->preferredColorScheme(), Qt::ColorScheme::Dark);
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Unknown);
++    QCOMPARE(page.settings()->preferredColorScheme(), Qt::ColorScheme::Unknown);
++}
++
++// A page that declares both schemes, so the scheme it is told decides its
++// canvas as well as its media query.
++static const QString schemePage = u"<html><head><meta name=color-scheme content=\"light dark\">"
++                                  "</head><body><div id=canvas style=\"background:Canvas\"></div>"
++                                  "</body></html>"_s;
++
++// Whether the page reads the dark scheme. The media query and the canvas a
++// `light dark` page is drawn on must agree, or one of them was not told.
++static QVariant readsDark(QWebEnginePage *page)
++{
++    return evaluateJavaScriptSync(page,
++            u"(() => { const dark = matchMedia('(prefers-color-scheme: dark)').matches;"
++            "  const canvas = getComputedStyle(document.getElementById('canvas')).backgroundColor;"
++            "  const darkCanvas = canvas !== 'rgb(255, 255, 255)';"
++            "  return dark === darkCanvas ? dark : 'media ' + dark + ', canvas ' + canvas; })()"_s);
++}
++
++static bool loadSchemePage(QWebEnginePage *page)
++{
++    QSignalSpy loadFinished(page, &QWebEnginePage::loadFinished);
++    page->setHtml(schemePage);
++    return loadFinished.wait() && loadFinished.first().first().toBool();
++}
++
++// The offscreen platform takes no QStyleHints::setColorScheme() request, as
++// some platform themes do not, so the scheme here comes from the settings
++// alone.
++void tst_QWebEngineSettings::preferredColorSchemeReachesPages()
++{
++    QWebEngineProfile profile;
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Dark);
++    QWebEnginePage open(&profile);
++    QVERIFY(loadSchemePage(&open));
++    QTRY_COMPARE(readsDark(&open), QVariant(true));
++
++    // A change reaches the open page, with no reload.
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Light);
++    QTRY_COMPARE(readsDark(&open), QVariant(false));
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Dark);
++    QTRY_COMPARE(readsDark(&open), QVariant(true));
++
++    // A page made afterwards reads it from the start.
++    QWebEnginePage later(&profile);
++    QVERIFY(loadSchemePage(&later));
++    QCOMPARE(readsDark(&later), QVariant(true));
++    QCOMPARE(readsDark(&open), QVariant(true));
++
++    // A page's own scheme is over its profile's.
++    later.settings()->setPreferredColorScheme(Qt::ColorScheme::Light);
++    QTRY_COMPARE(readsDark(&later), QVariant(false));
++    QCOMPARE(readsDark(&open), QVariant(true));
++}
++
++// A desktop theme switch arrives as QStyleHints::colorSchemeChanged, which the
++// engine passes to the native theme every page's preferences are worked out
++// from. The application's scheme holds through it.
++void tst_QWebEngineSettings::preferredColorSchemeHoldsAgainstThePlatform()
++{
++    QStyleHints *styleHints = QGuiApplication::styleHints();
++    const auto restore = qScopeGuard([styleHints] {
++        Q_EMIT styleHints->colorSchemeChanged(styleHints->colorScheme());
++    });
++    QWebEngineProfile profile;
++    profile.settings()->setPreferredColorScheme(Qt::ColorScheme::Dark);
++    QWebEnginePage open(&profile);
++    QVERIFY(loadSchemePage(&open));
++    QTRY_COMPARE(readsDark(&open), QVariant(true));
++    // A page whose settings set no scheme shows that each announcement
++    // reached the pages.
++    QWebEngineProfile platformProfile;
++    QWebEnginePage platform(&platformProfile);
++    QVERIFY(loadSchemePage(&platform));
++
++    Q_EMIT styleHints->colorSchemeChanged(Qt::ColorScheme::Dark);
++    QTRY_COMPARE(readsDark(&platform), QVariant(true));
++    Q_EMIT styleHints->colorSchemeChanged(Qt::ColorScheme::Light);
++    QTRY_COMPARE(readsDark(&platform), QVariant(false));
++    QCOMPARE(readsDark(&open), QVariant(true));
++
++    QWebEnginePage later(&profile);
++    QVERIFY(loadSchemePage(&later));
++    QCOMPARE(readsDark(&later), QVariant(true));
++    QCOMPARE(readsDark(&open), QVariant(true));
++}
++
+ void tst_QWebEngineSettings::javaScriptTouchEvents_data()
+ {
+     QTest::addColumn<bool>("isExplicitlySet");
+diff --git a/tests/auto/quick/publicapi/tst_publicapi.cpp b/tests/auto/quick/publicapi/tst_publicapi.cpp
+index 9cebac83f0..a01a2c83cb 100644
+--- a/tests/auto/quick/publicapi/tst_publicapi.cpp
++++ b/tests/auto/quick/publicapi/tst_publicapi.cpp
+@@ -107,6 +107,7 @@ static const QStringList hardcodedTypes = QStringList()
+     << "const QQuickWebEngineContextMenuData*"
+     << "QWebEngineCookieStore*"
+     << "Qt::LayoutDirection"
++    << "Qt::ColorScheme"
+     << "QQuickWebEngineScriptCollection*"
+     << "QQmlComponent*"
+     << "QMultiMap<QByteArray,QByteArray>"
+@@ -514,6 +515,8 @@ static const QStringList expectedAPI = QStringList()
+     << "QQuickWebEngineSettings.forceDarkModeTextColor --> QColor"
+     << "QQuickWebEngineSettings.forceDarkModeTextColorChanged() --> void"
+     << "QQuickWebEngineSettings.forceDarkModeChanged() --> void"
++    << "QQuickWebEngineSettings.preferredColorScheme --> Qt::ColorScheme"
++    << "QQuickWebEngineSettings.preferredColorSchemeChanged() --> void"
+     << "QQuickWebEngineSettings.scrollAnimatorEnabled --> bool"
+     << "QQuickWebEngineSettings.scrollAnimatorEnabledChanged() --> void"
+     << "QQuickWebEngineSettings.focusOnNavigationEnabled --> bool"
+-- 
+2.56.0
+

@@ -46,7 +46,7 @@ optdepends=('qt6-tools: the QWebEngineView plugin for Qt Designer')
 # The notices travel with this file rather than with the tarball, so correcting
 # one does not cost a rebuild.
 source=('MODIFICATIONS.md' 'LGPL-3.0-only.txt' 'chromium-LICENSE.txt')
-sha256sums=('1c841f22bd5bd778c3310144ec4df0d98f9d2f994930debdc99e881106d26dd7'
+sha256sums=('7ed411c82f301b9ce758bbbfc6d950887c2399bae0061224de3d31e9a5ddbd4a'
             'da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768'
             '368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b')
 
