@@ -249,14 +249,16 @@ else
 fi
 
 # Patch 0033 adds a forced dark algorithm and the two colours it draws toward, so its cases live in
-# Qt's settings test, which starts its engine with that algorithm. They do not compile against a
-# stock engine, which has no colours to set, so they run on the patched engine only.
+# Qt's settings test, which starts its engine with that algorithm. Patch 0036's colour scheme cases
+# live there too. They do not compile against a stock engine, which has neither setting, so they run
+# on the patched engine only.
 settings="$tree/build/tests/auto/core/qwebenginesettings/tst_qwebenginesettings"
 settings_cases="forceDarkModeColors roleAwareDarkMode roleAwareDarkModeRaisesTextContrast \
-roleAwareDarkModeFollowsAColorChange"
+roleAwareDarkModeFollowsAColorChange preferredColorScheme preferredColorSchemeReachesPages \
+preferredColorSchemeHoldsAgainstThePlatform"
 [ -x "$settings" ] || "$tree/build.sh" tst_qwebenginesettings
 
-echo "=== patched engine, a darkened page drawn by colour role"
+echo "=== patched engine, a darkened page drawn by colour role, and the colour scheme pages read"
 # shellcheck disable=SC2086 # one argument per case
 if env "$path_var=$tree/build/lib" \
     ${helper:+QTWEBENGINEPROCESS_PATH="$helper"} \

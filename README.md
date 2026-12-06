@@ -1,6 +1,6 @@
 # QtWebEngine extension patches
 
-Thirty-five patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
+Thirty-six patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
 two add API that Omaweb's content blocking and certificate view ask for, one restores a trace macro
 that slowed every page, one keeps an offscreen document from crashing the engine as it selects text,
 one keeps the content scripts any extension registers across a restart, one keeps a profile from
@@ -12,15 +12,16 @@ a click without a question, one gives every page Chrome's `chrome.app`, `chrome.
 `chrome.loadTimes`, one lets the engine link without X11, one gives the application a debugging
 session of one page that cannot reach any other, one lets it say which tab the reader selected, one
 draws a darkened page by the role each colour plays, one keeps a page's own scripts in the first
-document after a navigation to another site, and one keeps a page's renderer alive when it replaces
-a style sheet whose rules it has read only in part. Base is the released
+document after a navigation to another site, one keeps a page's renderer alive when it replaces
+a style sheet whose rules it has read only in part, and one lets the application set the colour
+scheme its pages are told. Base is the released
 `qtwebengine-everywhere-src-6.140.0` tarball.
 
 Built for [omaweb#344](https://github.com/villekivela/omaweb/issues/344), which asks whether Omaweb
 can host Bitwarden and 1Password. The findings live in `docs/research/password-manager-extensions.md`
 in that repository.
 
-Twelve of the thirty-five are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
+Twelve of the thirty-six are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
 rest wait on one question to Qt, in `upstream/QTBUG-draft.md`. If Qt takes the work, this repository
 is deleted rather than maintained.
 
@@ -394,6 +395,19 @@ the change the backport brought in, with its unit test. See
 [omaweb#994](https://github.com/villekivela/omaweb/issues/994). _Chromium's own fix, missing from
 Qt's 140-based branch. Report it to Qt for a backport._
 
+**0036, let the application set the colour scheme pages read.** A page was told the colour scheme
+`QStyleHints::colorScheme()` reports, which is the platform theme's answer, read again for every
+page the engine makes. A platform theme may not take `QStyleHints::setColorScheme()`: Qt's base
+theme drops it, and so does `qtengine`, which Omarchy 4.6 sets for every Qt application, so an
+application drawn dark could not tell its pages so and each was told light.
+`QWebEngineSettings::setPreferredColorScheme()` and `WebEngineSettings.preferredColorScheme` set
+the scheme a page is told: what `prefers-color-scheme` matches, which side a `light dark` page is
+drawn in, and its root scrollbar's. A page's settings take their profile's, and
+`Qt::ColorScheme::Unknown` leaves the scheme to the platform. The scheme is applied last whenever a
+page's preferences are worked out, a native theme update included, so a later answer from the
+platform does not undo it. See [omaweb#1003](https://github.com/villekivela/omaweb/issues/1003).
+_New API in the shape of 0033's colours. Propose it with them._
+
 ## The open question
 
 `TabsDelegateQt` is internal, and `ExtensionsBrowserClientQt` fills it by treating every page of the
@@ -482,6 +496,18 @@ Patch 0035's case is in Qt's `tst_qwebenginepage`, since Qt builds no Blink unit
 `replaceStyleSheetWithUnreadRules` replaces a constructed sheet's text after reading one of its two
 rules and asks the page for the result. A stock engine's renderer dies there, so the page never
 answers, and the gate's stock pass runs it too.
+
+Patch 0036's cases are in Qt's `tst_qwebenginesettings`, under the offscreen platform, whose theme
+drops `QStyleHints::setColorScheme()` as `qtengine` does. They do not compile against a stock
+engine, which has no scheme to set, so the gate runs them on the patched engine only. A page reads
+the dark scheme when both `matchMedia` and the `Canvas` colour of a `light dark` page say so.
+`preferredColorScheme` checks that a page's settings fall back to the profile's.
+`preferredColorSchemeReachesPages` checks a page open before a change and one made after it.
+`preferredColorSchemeHoldsAgainstThePlatform` announces dark and then light through
+`QStyleHints::colorSchemeChanged`, as a desktop theme switch does, and watches a page whose settings
+set nothing follow it while a page set dark stays dark. Without the scheme in a page's preferences,
+the second and third cases fail. Without the fallback to the profile's, all three fail. With the
+scheme put into the native theme the pages share, as the platform's is, the second and third fail.
 
 Patch 0018's nine cases restart a profile on the same storage path, disable and enable the
 extension, or load it again changed. They compile on the series without 0018. Five of the first six,
