@@ -301,12 +301,12 @@ fi
 # A stock engine drops every drawing at an address it already shows, so
 # sameDrawingIsNotReportedAgain passes there by construction, and it shows the
 # raster beside an SVG it cannot fetch, as rasterShownWhenTheSvgFails expects.
-# Both guard what a patch keeps and are left out here. So do serviceWorkerLocalization and
-# aResourceWithADynamicUrlIsReachableOnlyUnderIt: from 6.140.1 they test Qt's own fixes, and a stock
-# engine that carries them passes both.
+# Both guard what a patch keeps and are left out here.
 stock_favicon_cases="redrawOnColorSchemeChange redrawOnNextVisitAfterColorSchemeChange \
 redrawAfterAPageStartsUnderAnotherScheme svgRanksAboveARasterBesideIt \
 svgRanksAboveARasterDeclaredAfterIt"
+# serviceWorkerLocalization left this list at 6.140.1, which carries Qt's own fix for what it tests,
+# so a stock engine passes it.
 for case in enableAfterStoragePathChange tabsWindowsAndScripting nativeMessaging \
     anExtensionUsesTheClipboardItsPermissionsAllow \
     anOffscreenDocumentCanSelectText $stock_favicon_cases $page_cases $permission_cases \

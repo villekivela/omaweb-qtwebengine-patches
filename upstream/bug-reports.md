@@ -17,8 +17,9 @@ All six are filed. Five are on Gerrit, and four of those have merged. The fifth 
 answer about where its fix belongs. The patches whose change has merged stay in the series until
 Omaweb's engine is built on a Qt release that carries them. 6.140.0 carries the offscreen document
 fix, and 6.140.1 carries the first, second and fourth reports' fixes, so those patches have left the
-series. Where each stands in 6.140 is below the table. The reports below name each patch by the
-number it had when the report was written.
+series. Where each stands in 6.140 is below the table. The table names each patch by its number
+now. The sections after it are records of the day they were checked and keep the numbers the series
+had then, so their 0001 is the `EventRouter` patch and today's 0001 is their 0002.
 
 | Order | Patch | Report | Change | Status | What it is |
 | ----- | ----- | ------ | ------ | ------ | ---------- |
@@ -398,7 +399,7 @@ Checked on 2026-12-23 against the released tarball and the `6.140` branch it is 
 (omaweb#1009). 6.140.1 carries four changes the series had carried or tested, each a pick to
 `6.140`:
 
-| Change | `6.140` | Picked from `dev` | Was |
+| Change | `6.140` | Picked from `dev` | Was patch |
 | ------ | ------- | ----------------- | --- |
 | 772845, web accessible resources | `1aa9958ff` | `182770309` | 0013 |
 | 772848, `EventRouter` and `RendererHost` | `4f674b4e8` | `85c4b70af` | 0001 |
@@ -409,8 +410,8 @@ Each of the three patches reverses cleanly out of the 6.140.1 tree once its test
 Qt's source change is the series' own, line for line, and all three left the series. Their tests are
 Qt's now too, under Qt's names: `serviceWorkerLocalization`, `extensionDocumentClosesItsOwnWindow`
 and `webAccessibleResource`. 0013's dynamic URL case is not: 773908 is still in review, so the case
-stays as patch 0034, a test on its own. 0008 and 0001, the third and fifth reports, are in neither
-6.140.1 nor `6.140`.
+stays as patch 0034, a test on its own. The third and fifth reports' patches, now 0008 and 0001, are
+in neither 6.140.1 nor `6.140`.
 
 ## What is needed to send these
 
