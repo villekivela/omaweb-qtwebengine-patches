@@ -652,6 +652,7 @@ an offscreen document and removes the text area; a stock engine dies with SIGSEG
 | 6.140.0, series 30 | 28 rebased, 2 dropped as upstream, 1 added; then 30 of 30 on a fresh tarball, no conflicts | incremental | 112 of 112 on each | an afternoon: test-file conflicts in 0001 and beside upstream's offscreen test |
 | 6.140.0-2, series grown to 32 | x86_64 32 applied by `git am` to the 6.140.0 tarball; aarch64 30 already applied, 2 more; no conflicts | incremental | 128 of 128 on each | none |
 | 6.140.0-3, series grown to 33 | 32 already applied, 1 more, no conflicts | incremental | 149 of 149 on each | none |
+| 6.140.1, series 34 | 33 rebased, 3 dropped as upstream, 1 added; then 34 of 34 on a fresh tarball, no conflicts | clean | 157 of 157 on x86_64 | a morning: test-file and BUILD.gn conflicts in ten patches, and a variable Qt renamed under `clang.patch` |
 
 The rows after the first are the series growing, and the last is the same series rebuilt with each
 architecture's toolchain and published as 6.11.2-5 (omaweb#576), rather than Qt moving. They
@@ -694,6 +695,14 @@ skipped for want of an installed stock engine, as for 6.140.0-1.
 x86_64 was built in engine-686 from the series at `7dce3cd`, and aarch64 on the Mac in its kept
 volume, `omaweb-engine-work`. Both gates read 149 of 149, 21 of them for the new dark mode. Neither
 build had a stock engine installed, so the stock comparison was skipped.
+
+6.140.1 is Chromium 140.0.7339.264 again, with security fixes up to 158.0.8127.89 (omaweb#1009).
+Qt took three of the series' fixes into it, so 0001, 0010 and 0013 were dropped, and the
+dynamic-URL test that 0013 carried and Qt did not take is now 0034 on its own. Ten patches
+conflicted, all in tests or in `BUILD.gn` lists that Qt's own fixes had grown, and `clang.patch`
+followed `QWELibClang_BASE_PATH` to its new name, `QWELibClang_LLVM_BASE_PATH`. x86_64 was built
+cold in engine-686, in a tree of its own beside the kept 6.140.0 one, and its gate read 157 of
+157. There was no stock engine to compare against, and aarch64 is left to the release builds.
 
 ## Licence
 
