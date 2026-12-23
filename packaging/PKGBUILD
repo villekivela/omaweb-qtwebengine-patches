@@ -11,8 +11,8 @@
 # tarball, then run makepkg from a directory holding both it and this file.
 
 pkgname=omaweb-qtwebengine
-pkgver=6.140.0
-pkgrel=6
+pkgver=6.140.1
+pkgrel=1
 pkgdesc="QtWebEngine with Omaweb's extension patches, installed beside Omaweb"
 arch=('x86_64' 'aarch64')
 url="https://github.com/villekivela/omaweb-qtwebengine-patches"
@@ -46,7 +46,7 @@ optdepends=('qt6-tools: the QWebEngineView plugin for Qt Designer')
 # The notices travel with this file rather than with the tarball, so correcting
 # one does not cost a rebuild.
 source=('MODIFICATIONS.md' 'LGPL-3.0-only.txt' 'chromium-LICENSE.txt')
-sha256sums=('7ed411c82f301b9ce758bbbfc6d950887c2399bae0061224de3d31e9a5ddbd4a'
+sha256sums=('e4c41893e66c7571c2e1bc2a371e78f2da166477be1863f47d00f38d553e4c66'
             'da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768'
             '368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b')
 

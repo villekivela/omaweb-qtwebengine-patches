@@ -1,6 +1,6 @@
 # QtWebEngine extension patches
 
-Thirty-six patches to QtWebEngine. Eighteen let it host a password manager's Chromium extension,
+Thirty-four patches to QtWebEngine. Fourteen let it host a password manager's Chromium extension,
 two add API that Omaweb's content blocking and certificate view ask for, one restores a trace macro
 that slowed every page, one keeps an offscreen document from crashing the engine as it selects text,
 one keeps the content scripts any extension registers across a restart, one keeps a profile from
@@ -12,26 +12,26 @@ a click without a question, one gives every page Chrome's `chrome.app`, `chrome.
 `chrome.loadTimes`, one lets the engine link without X11, one gives the application a debugging
 session of one page that cannot reach any other, one lets it say which tab the reader selected, one
 draws a darkened page by the role each colour plays, one keeps a page's own scripts in the first
-document after a navigation to another site, one keeps a page's renderer alive when it replaces
-a style sheet whose rules it has read only in part, and one lets the application set the colour
-scheme its pages are told. Base is the released
-`qtwebengine-everywhere-src-6.140.0` tarball.
+document after a navigation to another site, one keeps a page's renderer alive when it replaces a
+style sheet whose rules it has read only in part, one lets the application set the colour scheme its
+pages are told, and one tests that a resource an extension serves under a dynamic URL stays out of
+reach at its fixed one. Base is the released `qtwebengine-everywhere-src-6.140.1` tarball.
 
 Built for [omaweb#344](https://github.com/villekivela/omaweb/issues/344), which asks whether Omaweb
 can host Bitwarden and 1Password. The findings live in `docs/research/password-manager-extensions.md`
 in that repository.
 
-Twelve of the thirty-six are ordinary bug fixes headed for Gerrit, and 0030 is Qt's own change. The
+Nine of the thirty-four are ordinary bug fixes headed for Gerrit, and 0027 is Qt's own change. The
 rest wait on one question to Qt, in `upstream/QTBUG-draft.md`. If Qt takes the work, this repository
 is deleted rather than maintained.
 
 ## Running it
 
 ```sh
-scripts/refresh.sh 6.140.0    # fetch, unpack, apply the series, configure
+scripts/refresh.sh 6.140.1    # fetch, unpack, apply the series, configure
 <tree>/build.sh               # hours
 scripts/verify.sh <tree>      # tests, twice
-scripts/package-locally.sh 6.140.0  # package here, sign here
+scripts/package-locally.sh 6.140.1  # package here, sign here
 ```
 
 x86_64 is built with clang, LLD and ThinLTO and Chrome's PGO profile, aarch64 with GCC.
@@ -44,68 +44,52 @@ costs.
 
 ## The series
 
-**0001, bind EventRouter and RendererHost.** A renderer reaches the browser through three
-registries. Qt serves none of them fully, so an extension that calls `chrome.i18n.getMessage` from
-its service worker hangs forever, and an extension page never receives events its own worker gets.
-_A bug fix with a test. Submit as is._
-
-**0002, keep ExtensionPrefs valid when the PrefService is rebuilt.** Changing a profile's storage
+**0001, keep ExtensionPrefs valid when the PrefService is rebuilt.** Changing a profile's storage
 path replaces the pref service. Qt replaces the `ExtensionPrefs` instance too, while other keyed
 services keep the pointer they cached, and `setExtensionEnabled` then crashes. _A bug fix with a
 test. Submit as is._
 
-**0003, offer the tabs, windows, permissions and event namespaces.** Compiles Chrome's schemas with
+**0002, offer the tabs, windows, permissions and event namespaces.** Compiles Chrome's schemas with
 the unimplemented functions marked `nocompile`, and implements the read side of `tabs` and `windows`
 on a tab registry behind an embedder delegate. _A feature. Needs public API first, see below._
 
-**0004, offer the scripting namespace.** Chrome's `scripting_api.cc` compiles with two include paths
-changed. It reaches a tab through the delegate from 0003. _Follows 0003._
+**0003, offer the scripting namespace.** Chrome's `scripting_api.cc` compiles with two include paths
+changed. It reaches a tab through the delegate from 0002. _Follows 0002._
 
-**0005, connect an extension to a native messaging host.** Chrome's host manifest parser, process
+**0004, connect an extension to a native messaging host.** Chrome's host manifest parser, process
 launcher and port dispatcher, with the manifest looked up through QtWebEngine path keys. _Follows
-0003._
+0002._
 
-**0006, let an extension ask the application to open a page.** `tabs.create` and `windows.create`
+**0005, let an extension ask the application to open a page.** `tabs.create` and `windows.create`
 arrive where a page's own `window.open()` arrives, so the application decides what opening a page
 means. Bitwarden reaches this when its popup asks to open in a window of its own, which is how it
-shows its settings: it has no options page, only routes inside the popup document. _Follows 0003._
+shows its settings: it has no options page, only routes inside the popup document. _Follows 0002._
 
-**0007, test the order a reader actually takes.** The browser is open, a page is up, and then an
+**0006, test the order a reader actually takes.** The browser is open, a page is up, and then an
 extension is turned on. Every earlier case loads an extension into a profile running nothing. _Tests
 only._
 
-**0008, answer webNavigation.getFrame and getAllFrames.** A password manager's worker registers its
+**0007, answer webNavigation.getFrame and getAllFrames.** A password manager's worker registers its
 listener inside asynchronous set-up, so the first page's message is dropped, in Chrome as here; the
 worker then reaches back into every frame of every open tab, and that needs `getAllFrames`. Answered
 off the tab registry and the frame's own state, without Chrome's tab-strip observer. The events stay
-declared and unraised. _Follows 0003._
+declared and unraised. _Follows 0002._
 
-**0009, keep a running extension working when its path is loaded again.** Loading a loaded path sent
+**0008, keep a running extension working when its path is loaded again.** Loading a loaded path sent
 the extension round as a reload, which disabled it and handed the reload to an empty delegate: the
 worker went and never came back. _A bug fix with a test. Submit as is._
 
-**0010, let an extension document close its own window.** A popup that routes by hash cannot close
-itself, because Blink only lets a page close a window it opened. Chrome exempts extension documents
-in a file QtWebEngine does not build. _A bug fix with a test. Submit as is._
-
-**0011, offer the notifications namespace.** 1Password registers `notifications.onClicked` at the top
+**0009, offer the notifications namespace.** 1Password registers `notifications.onClicked` at the top
 level of its worker, so without the namespace the worker throws on its first line and never starts.
 A notification goes to the application the way a page's does, and the reader's answer comes back as
-`onClicked` and `onClosed`. _A feature. Follows 0003._
+`onClicked` and `onClosed`. _A feature. Follows 0002._
 
-**0012, answer every function the schemas declare.** A function a schema declares and nothing
+**0010, answer every function the schemas declare.** A function a schema declares and nothing
 registers throws where the extension called it, so twenty-one of them did. `action` and
 `contextMenus` keep what an extension asks the chrome to show and answer with it; `commands.getAll`
-reports the manifest's. _A feature. Follows 0003._
+reports the manifest's. _A feature. Follows 0002._
 
-**0013, serve a web accessible resource to a page.** QtWebEngine kept its own copy of the renderer's
-resource policy, from before the base class had one, and nothing ever told that copy which
-extensions had loaded. Every request for a web accessible resource was rewritten to
-`chrome-extension://invalid/`. It stops any extension that declares a small content script and
-imports its real bundle. A second test holds the other half: a resource declared with
-`use_dynamic_url` stays unreachable at its fixed URL. _A bug fix with a test. Submit as is._
-
-**0014, look up a trace category at compile time again.** Qt's copy of Perfetto drops the
+**0011, look up a trace category at compile time again.** Qt's copy of Perfetto drops the
 `constexpr` variable that forces a trace point's category index to be computed while compiling, so
 clang left the lookup to run on every call: a string search through 275 categories, with tracing
 off, behind every `TRACE_EVENT`. Blink puts one on each canvas 2D call, and Speedometer 3.1 in a
@@ -114,7 +98,7 @@ bare `WebEngineView` went from 25.5 to 33.9. The header is Chromium 140's, uncha
 [QTBUG-149450](https://qt-project.atlassian.net/browse/QTBUG-149450). The Windows build needs a
 form MSVC accepts._
 
-**0015, let a request interceptor ask for the host's DNS aliases.** A tracker served from a
+**0012, let a request interceptor ask for the host's DNS aliases.** A tracker served from a
 subdomain of the page's own site, with a CNAME pointing at the tracker's real host, never shows the
 tracker's name to an interceptor. `QWebEngineUrlRequestInfo::requestDnsAliases()` asks for them:
 the host is resolved through the profile's own network context and host cache, and the interceptor
@@ -129,7 +113,7 @@ and Omaweb's content blocking is what asks. See
 [omaweb#354](https://github.com/villekivela/omaweb/issues/354) and ADR 0050. _A feature with tests,
 written as Qt API. Propose it as one._
 
-**0016, report the certificate chain a page arrived over.** A certificate failure carries the chain
+**0013, report the certificate chain a page arrived over.** A certificate failure carries the chain
 it was raised for, and a page whose certificate verified raises nothing, so an application has no
 way to show the reader the certificate of the page on show. `QWebEngineLoadingInfo::certificateChain()`
 returns it for a finished main-frame load: the chain Chromium's verifier built, from the server's
@@ -138,7 +122,7 @@ A load that made no TLS connection carries none. See
 [omaweb#325](https://github.com/villekivela/omaweb/issues/325) and ADR 0054. _A feature with tests,
 written as Qt API. Propose it as one._
 
-**0017, report where a window is, as the application says.** `chrome.windows` answered with one
+**0014, report where a window is, as the application says.** `chrome.windows` answered with one
 window carrying no `left`, `top`, `width` or `height`, and Chrome always reports all four. Bitwarden
 places its passkey prompt at `window.left + window.width - popupWidth - 15`, which without them is
 `NaN`, and the schema refuses the `windows.create` that follows. Only the application knows where
@@ -147,9 +131,9 @@ say: the engine calls it with the page the call came from, or with null for a wo
 puts the answer in every window it reports, `windows.create`'s and populated ones included. Without
 a provider the window is at `0, 0` with the size of the asking view. See
 [omaweb#684](https://github.com/villekivela/omaweb/issues/684) and ADR 0064. _Part of the tab model
-the open question below is about. Propose it with 0003._
+the open question below is about. Propose it with 0002._
 
-**0018, keep registered content scripts across a restart.** A content script an extension registers
+**0015, keep registered content scripts across a restart.** A content script an extension registers
 with `chrome.scripting` persists across sessions unless it says otherwise, and every one was gone
 after a restart, because `ExtensionSystemQt` had no store to keep them in. A regular profile now has
 Chrome's, under `Extension Scripts` in its storage path. An off-the-record profile has none, and its
@@ -170,9 +154,9 @@ waits for that write when it is deleted or set up on another path. The patch als
 `updateContentScripts`, which turned a persistent script into a session one whenever the update left
 `persistAcrossSessions` out, because it looked the old value up in a set it had not filled yet.
 Chromium's `main` has the same code. See [omaweb#686](https://github.com/villekivela/omaweb/issues/686).
-_Follows 0004. Report the update bug to Chromium._
+_Follows 0003. Report the update bug to Chromium._
 
-**0019, tell an extension the window it opened closed.** `windows.create` answered with the one id
+**0016, tell an extension the window it opened closed.** `windows.create` answered with the one id
 every window call reports, so the page an extension opened had no id of its own, and the series
 raised none of the `tabs` and `windows` events it declares. Bitwarden ends a passkey request, and
 lets the site fall back, when its prompt's window is removed, so a reader who closed the prompt
@@ -182,12 +166,12 @@ an extension finds its prompt by address and removes it, as Bitwarden does. When
 goes, however it went, every extension listening hears `tabs.onRemoved` and then
 `windows.onRemoved`, as in Chrome, and a stopped worker is woken to hear them. `windows.remove` and
 `tabs.remove` close such a page the way its own `window.close()` does, and refuse the browser's
-window and the reader's tabs. The engine cannot see where the application shows the page, so 0022
+window and the reader's tabs. The engine cannot see where the application shows the page, so 0019
 lets the application say when it shows one as a tab. See
 [omaweb#687](https://github.com/villekivela/omaweb/issues/687). _Part of the tab model the open
-question below is about. Propose it with 0003._
+question below is about. Propose it with 0002._
 
-**0020, let a profile go while a message waits for a worker.** A message to an extension's worker
+**0017, let a profile go while a message waits for a worker.** A message to an extension's worker
 waits in the worker's task queue until the worker is registered and started for it, and every
 message does, because the start is a round trip even for a running worker. Deleting the profile in
 that wait crashed the application on a `CHECK`: the queue drops its messages as the profile's
@@ -196,12 +180,12 @@ whether to report to `MessageTracker`. That answered true for any pointer, so th
 service up on a destroyed context. Chrome answers from its `ProfileManager`, which a profile leaves
 before it is destroyed. Now `ProfileQt` keeps the set of profiles whose destruction has not begun
 and leaves it first, and `IsValidContext` answers from that set without following the pointer. It is
-what made 0011's `theReadersAnswerToANotificationReachesTheExtension` crash in about one run in
+what made 0009's `theReadersAnswerToANotificationReachesTheExtension` crash in about one run in
 fifteen alone and one full-suite run in thirty: its last poll leaves a message waiting. See
 [omaweb#696](https://github.com/villekivela/omaweb/issues/696). _A bug fix with a test. Submit as
 is._
 
-**0021, draw a favicon again when the colour scheme changes.** An SVG favicon can follow
+**0018, draw a favicon again when the colour scheme changes.** An SVG favicon can follow
 `prefers-color-scheme`, as chatgpt.com's does, and the engine draws it under the scheme the page is
 told. The application's scheme changing left every page on show with the earlier drawing. The web
 theme took the new scheme and nothing told the pages, so the one `QStyleHints` connection, now made
@@ -216,8 +200,8 @@ again, the address on the next turn of the event loop, because the Quick view re
 property a turn after it is told. See [omaweb#700](https://github.com/villekivela/omaweb/issues/700).
 _A bug fix with tests. Submit as is._
 
-**0022, let the application say a page is a tab.** A page an extension opened with `windows.create`
-is a window of its own from 0019 on, and an application may show it as one of the reader's tabs
+**0019, let the application say a page is a tab.** A page an extension opened with `windows.create`
+is a window of its own from 0016 on, and an application may show it as one of the reader's tabs
 instead, as Omaweb does with Glance off or when the reader keeps a Glance. The extension then held a
 window the reader could not see, could close the reader's tab with `tabs.remove`, and did not find
 the page among the browser window's tabs. `QWebEngineExtensionManager::setPageIsTab` takes the
@@ -231,10 +215,10 @@ the call answers with the browser's window. The mark lives on the `WebContents`,
 own page shown as a tab is listed as one, where the delegate leaves every other extension page out.
 See [omaweb#694](https://github.com/villekivela/omaweb/issues/694). _Part of the tab model the open
 question below is about: the first thing the application says about which pages are tabs. Propose
-it with 0003._
+it with 0002._
 
-**0023, rank a page's SVG icon above its raster ones.** chatgpt.com declares a black ICO for any size
-ahead of an SVG that follows `prefers-color-scheme`, so 0021 had nothing to redraw: the tab showed
+**0020, rank a page's SVG icon above its raster ones.** chatgpt.com declares a black ICO for any size
+ahead of an SVG that follows `prefers-color-scheme`, so 0018 had nothing to redraw: the tab showed
 the ICO. Chromium's `FaviconHandler` ranks an icon declared for any size, or for none, at 1 before
 fetching it, scores an SVG's one drawing, made at the largest size wanted, below 1 against the 16
 and 32 pixels a tab wants, and goes on to a raster with exact frames, which scores 1. Chromium's
@@ -245,7 +229,7 @@ candidate carries no type from its `<link>`, so an SVG is known by its address: 
 [omaweb#700](https://github.com/villekivela/omaweb/issues/700). _A behaviour change with tests,
 where upstream may prefer the `<link>` type carried through Blink. Propose it with that question._
 
-**0024, say there is no Bluetooth LE in a build without BlueZ.** The engine is built with
+**0021, say there is no Bluetooth LE in a build without BlueZ.** The engine is built with
 `use_bluez=false`, so `BluetoothAdapter::CreateAdapter()` is Chromium's stub and makes no adapter,
 and Qt's `BluetoothAdapterFactory::GetAdapter()` drops its callers' callbacks when there is none.
 `PublicKeyCredential.getClientCapabilities()` waits on every capability it reports, the hybrid
@@ -259,7 +243,7 @@ conditional mediation reported available, as Chromium on Linux reports it. See
 [omaweb#711](https://github.com/villekivela/omaweb/issues/711). _A bug fix for Qt's build without
 BlueZ, headed for Gerrit._
 
-**0025, answer a push subscription alike in a window that keeps nothing.** The engine has no push
+**0022, answer a push subscription alike in a window that keeps nothing.** The engine has no push
 service unless the application switches one on, and Omaweb never does. Where there is none,
 `PushMessagingManager::Register` rejects with `SERVICE_NOT_AVAILABLE` at once, except in an
 off-the-record profile: there Chromium hides the missing service by asking for the notifications
@@ -270,7 +254,7 @@ the console message are gone. `Notification.requestPermission()` does not pass t
 unchanged. See [omaweb#421](https://github.com/villekivela/omaweb/issues/421). _A behaviour change
 that drops Chromium's incognito disguise, which only means something where a push service exists._
 
-**0026, grant a sanitized clipboard write during a gesture.** Blink asks for
+**0023, grant a sanitized clipboard write during a gesture.** Blink asks for
 `CLIPBOARD_SANITIZED_WRITE` only when a page writes text or a known image format during a click or a
 key press, and Chrome grants it by default. Qt granted it only with `JavascriptCanAccessClipboard`
 on, which also lets `document.execCommand("copy")` write with no gesture at all, and otherwise
@@ -281,7 +265,7 @@ cannot sanitize, is still `CLIPBOARD_READ_WRITE` and still asks. See
 [omaweb#745](https://github.com/villekivela/omaweb/issues/745). _A behaviour change to Chrome's
 answer._
 
-**0027, answer an extension's clipboardRead and clipboardWrite.** Blink asks the frame's content
+**0024, answer an extension's clipboardRead and clipboardWrite.** Blink asks the frame's content
 settings client before the asynchronous clipboard requests a permission and before
 `document.execCommand` reads or writes, and Qt's `ContentSettingsObserverQt` answered no. It now
 answers from the extension context of the script running, as Chrome's
@@ -289,9 +273,9 @@ answers from the extension context of the script running, as Chrome's
 privileged extension page other than a service worker writes. A password manager's offscreen
 document copies with no gesture and no view to ask from, so the answer has to come from the
 renderer. See [omaweb#745](https://github.com/villekivela/omaweb/issues/745). _Part of the extension
-runtime the open question below is about. Propose it with 0003._
+runtime the open question below is about. Propose it with 0002._
 
-**0028, let an offscreen document select text.** A password manager copies from its offscreen
+**0025, let an offscreen document select text.** A password manager copies from its offscreen
 document by selecting the password in a text area. The document's view has no delegate, as
 QTBUG-151304 found, and the text input state, selection and focused node changes the selection
 reports each reached for it, so the first such copy took the browser down. Each now returns first
@@ -299,7 +283,7 @@ when there is no delegate. Stock QtWebEngine 6.11.2 crashes the same way. See
 [omaweb#745](https://github.com/villekivela/omaweb/issues/745). _A bug fix with a test. Submit as
 is._
 
-**0029, give every page chrome.app, chrome.csi and chrome.loadTimes.** Chrome's renderer defines the
+**0026, give every page chrome.app, chrome.csi and chrome.loadTimes.** Chrome's renderer defines the
 three on every page, and Google's sign-in turns away a Chrome-like browser without `chrome.app`
 (`rrk=46`). A script can define a stand-in, but a page reads a function's source and finds plain
 JavaScript where Chrome's reads `[native code]`. The extension bindings system already offers the
@@ -313,15 +297,15 @@ thread starts, as `ChromeContentRendererClient` does. See
 [omaweb#766](https://github.com/villekivela/omaweb/issues/766). _A behaviour change to Chrome's
 answer. Propose it with the extension runtime, since `chrome.app` needs its bindings._
 
-**0030, link without X11 where Qt has GLX.** The engine failed to link where `webengine_ozone_x11`
+**0027, link without X11 where Qt has GLX.** The engine failed to link where `webengine_ozone_x11`
 is off and Qt's `xcb_glx_plugin` is on, as both of Omaweb's builds are: `GbmBufferFactory` asked for
 the GLX helper, which is compiled only with ozone X11. Qt fixed it in qtwebengine `ca137f50e`, on
-`dev` and picked to 6.12 but not to the 6.140.0 release, and 0030 is that change backported with its
-Change-Id. It was found building 6.140.0-rc for aarch64, and x86_64 links the same way
-([omaweb#484](https://github.com/villekivela/omaweb/issues/484)). _Qt's change. It drops when the
-series moves to an engine that carries it._
+`dev` and picked to 6.12 but not to the 6.140.0 or 6.140.1 release, and 0027 is that change
+backported with its Change-Id. It was found building 6.140.0-rc for aarch64, and x86_64 links the
+same way ([omaweb#484](https://github.com/villekivela/omaweb/issues/484)). _Qt's change. It drops
+when the series moves to an engine that carries it._
 
-**0031, give a page an untrusted debugging session.** The remote debugging server is the one way an
+**0028, give a page an untrusted debugging session.** The remote debugging server is the one way an
 application speaks the DevTools protocol, and it serves every page of every profile, Private ones
 included, to anything that connects to its port. `QWebEngineDevToolsSession` attaches to one page
 by the `devToolsId` that `QWebEnginePage` and `WebEngineView` already report, and carries protocol
@@ -337,7 +321,7 @@ slot on `detached` may delete the session. Omaweb reads an Agent tab's network t
 ([omaweb#373](https://github.com/villekivela/omaweb/issues/373)). _New API, general rather than
 Omaweb's. Propose it as is._
 
-**0032, let the application say which tab the reader selected.** `tabs.query({ active: true })`
+**0029, let the application say which tab the reader selected.** `tabs.query({ active: true })`
 answered the last page on show in the profile, the one guess the engine could make. A split shows
 two pages at once, and so do two windows, and the reader is using one of them: Bitwarden asked for
 the active tab after the reader moved to the other page, and suggested a login for the page they
@@ -349,9 +333,9 @@ passes `nullptr`, or deletes the page. The manager holds the page by a `QPointer
 page that is not one of the browser window's tabs is never answered, and without a selected page
 the page on show answers as before. See [omaweb#961](https://github.com/villekivela/omaweb/issues/961).
 _Part of the tab model the open question below is about: the application says which page is
-active. Propose it with 0003._
+active. Propose it with 0002._
 
-**0033, draw a darkened page by the role each colour plays.** Forced dark mode inverted the
+**0030, draw a darkened page by the role each colour plays.** Forced dark mode inverted the
 lightness of every colour it chose to change, so a darkened page looked inverted rather than drawn
 dark: a background above a brightness of 205 was inverted and one at or below it kept, so `#d0d0d0`
 turned dark beside a `#cccccc` that stayed light, and white became `#121212` whatever the
@@ -372,7 +356,7 @@ repaints a page already showing, with no reload. Unset, they are Dark Reader's `
 colours with it ([omaweb#975](https://github.com/villekivela/omaweb/issues/975)). _New API and a new
 algorithm, general rather than Omaweb's. Propose it as is._
 
-**0034, keep a page's scripts across a cross-site navigation.** A renderer keeps the data of its
+**0031, keep a page's scripts across a cross-site navigation.** A renderer keeps the data of its
 user scripts once per process, by script id, and dropped a script's data when a main frame holding
 it was cleared or went. A navigation to another site commits in a new main frame, made while the one
 it replaces is still there, and both hold the page's scripts by the same ids. Where the two share a
@@ -385,7 +369,7 @@ its subframes. This is QTBUG-62898, fixed in 5.9.2, come back. See
 [omaweb#988](https://github.com/villekivela/omaweb/issues/988). _A bug fix with a test. Submit as
 is._
 
-**0035, keep the renderer alive when a sheet with unread rules is replaced.** A style sheet keeps a
+**0032, keep the renderer alive when a sheet with unread rules is replaced.** A style sheet keeps a
 CSSOM wrapper for each rule a script has read, and an empty slot for each rule it has not.
 Replacing the sheet's text detaches the wrappers, and since Qt's backport of Chromium
 `458bc999e859` for CVE-2026-11076 it did so without looking for the empty slots, so the renderer
@@ -395,7 +379,7 @@ the change the backport brought in, with its unit test. See
 [omaweb#994](https://github.com/villekivela/omaweb/issues/994). _Chromium's own fix, missing from
 Qt's 140-based branch. Report it to Qt for a backport._
 
-**0036, let the application set the colour scheme pages read.** A page was told the colour scheme
+**0033, let the application set the colour scheme pages read.** A page was told the colour scheme
 `QStyleHints::colorScheme()` reports, which is the platform theme's answer, read again for every
 page the engine makes. A platform theme may not take `QStyleHints::setColorScheme()`: Qt's base
 theme drops it, and so does `qtengine`, which Omarchy 4.6 sets for every Qt application, so an
@@ -406,7 +390,16 @@ drawn in, and its root scrollbar's. A page's settings take their profile's, and
 `Qt::ColorScheme::Unknown` leaves the scheme to the platform. The scheme is applied last whenever a
 page's preferences are worked out, a native theme update included, so a later answer from the
 platform does not undo it. See [omaweb#1003](https://github.com/villekivela/omaweb/issues/1003).
-_New API in the shape of 0033's colours. Propose it with them._
+_New API in the shape of 0030's colours. Propose it with them._
+
+**0034, test that a dynamic-URL resource is reachable only under it.** Qt's fix for web accessible
+resources, which this series carried until 6.140.1 brought it, came with a test that a page can load
+one. It left out the other half: a resource declared with `use_dynamic_url` is reachable only under
+the id the extension is given at runtime, so a page cannot tell from a fixed URL which extensions
+are installed. Bitwarden declares its resources that way.
+`aResourceWithADynamicUrlIsReachableOnlyUnderIt` asserts both halves, because passing one while
+failing the other is the shape of both the bug and the overcorrection. _Tests only. Qt change
+773908, in review._
 
 ## The open question
 
@@ -414,51 +407,46 @@ _New API in the shape of 0033's colours. Propose it with them._
 profile as a tab. That guess is fine for a prototype and wrong for Qt: the extension's own popup
 turns up in `tabs.query()`.
 
-Before 0003 can be proposed, an application needs a way to say which of its pages are tabs and which
-one is active. That is what the QTBUG draft asks for. Ask before writing the API. 0022 and 0032 are
+Before 0002 can be proposed, an application needs a way to say which of its pages are tabs and which
+one is active. That is what the QTBUG draft asks for. Ask before writing the API. 0019 and 0029 are
 the two answers Omaweb needed first, a page shown as a tab and the tab selected, as calls on the
 extension manager rather than the delegate the draft proposes.
 
 ## Tests
 
-58 tests pass with the series applied. Six of them fail on a stock build, which is why they are
-worth having:
+Every case passes with the series applied, and some fail or crash on a stock build, which is why
+they are worth having. `scripts/verify.sh` names those in its stock pass and says what each does
+there, so the list is kept in one place. That pass needs a stock engine installed, and none of the
+recent builds had one.
 
-- `serviceWorkerLocalization` fails
-- `enableAfterStoragePathChange` crashes, signal 11
-- `tabsWindowsAndScripting` fails
-- `nativeMessaging` fails
-- `anExtensionOpensAPage` fails
-- `anOffscreenDocumentCanBeCreated` crashes, signal 11
-
-Patch 0015's eight cases live in Qt's own `tst_qwebengineurlrequestinterceptor`, and the gate runs
-only those, beside the extension tests. Patch 0016's case lives in Qt's `tst_certificateerror`,
+Patch 0012's eight cases live in Qt's own `tst_qwebengineurlrequestinterceptor`, and the gate runs
+only those, beside the extension tests. Patch 0013's case lives in Qt's `tst_certificateerror`,
 which has the test server's certificate, and the gate runs it the same way. `scripts/verify.sh` runs
 all three and reports them. Neither compiles against a stock build, which has no API for them to
-call, so there is no stock run to compare: removing the line that keeps the chain fails 0016's case.
-Patch 0017's three cases, `aWindowIsWhereTheApplicationSaysItIs`,
+call, so there is no stock run to compare: removing the line that keeps the chain fails 0013's case.
+Patch 0014's three cases, `aWindowIsWhereTheApplicationSaysItIs`,
 `withoutAnAnswerAWindowIsWhereItsViewIs` and `aProviderCanReplaceItselfWhileItIsAsked`, are in the
 extension tests and do not compile without the patch either. Taking the four numbers out of
 `windows_api.cc` fails the first two, and calling the stored provider rather than a copy fails the
-third. Patch 0019's cases, `anExtensionIsToldTheWindowItOpenedClosed`,
+third. Patch 0016's cases, `anExtensionIsToldTheWindowItOpenedClosed`,
 `everyWayTheWindowClosesIsReported`, `anExtensionFindsItsWindowByAddressAndClosesIt` and
 `aWindowClosedWhileTheNextPageOpensIsNotAnswered`, fail on the series without it: `windows.create`
 answers with the browser's window, no event arrives, `tabs.query` cannot find the window's tab, and
 `windows.remove` and `tabs.remove` are refused. `aStoppedWorkerIsWokenToHearItsWindowClosed` waits
 for the worker's thirty-second idle stop, and fails when the router does not wake it.
-Patch 0022's cases, `aWindowTheApplicationShowsAsATabJoinsTheBrowsersWindow` and
+Patch 0019's cases, `aWindowTheApplicationShowsAsATabJoinsTheBrowsersWindow` and
 `aPageTakenAsATabWhileItOpensIsNeverAWindow`, do not compile without the patch, which adds the call
 they make. With the call doing nothing they fail: `tabs.query` finds the page in its own window, and
 `windows.create` answers with that window.
 
-Patch 0032's cases, `theTabTheApplicationSelectedIsActive`,
+Patch 0029's cases, `theTabTheApplicationSelectedIsActive`,
 `withNoTabSelectedThePageOnShowIsActive` and `aSelectedTabThatClosesLeavesThePageOnShowActive`, do
 not compile without the patch, which adds the call they make. With the call doing nothing, each
 fails at its first selection: `tabs.query` answers the last page on show. Answering the selected
 page before asking whether it is a tab fails the second at the extension page it selects, and a
 `nullptr` that does not clear the selection fails it at the page on show.
 
-Patch 0031's eleven cases are in Qt's `tst_devtools`, and the gate runs only those. They do not
+Patch 0028's eleven cases are in Qt's `tst_devtools`, and the gate runs only those. They do not
 compile against a stock build, which has no session to open. Answering `IsTrusted()` with true fails
 `sessionCannotListTargets`, `sessionCannotAttachToAnotherPage` and
 `sessionCannotDiscoverOrCreateTargets`, and not saying the session ended when the page's host closes
@@ -468,7 +456,7 @@ fails `sessionEndsWhenThePageCloses`. Attaching again without ending the session
 `sessionAutoAttachesWhatItsFilterAdmits` shows what Chromium brings, a service worker and a
 dedicated worker, and that a filter of frames brings neither.
 
-Patch 0033's cases are in Qt's `tst_qwebenginesettings`, which starts its engine with
+Patch 0030's cases are in Qt's `tst_qwebenginesettings`, which starts its engine with
 `InversionAlgorithm=4`, and the gate runs only those. They do not compile against a stock build,
 which has no colours to set. `roleAwareDarkMode` reads the pixel a colour is drawn as in each role,
 against values worked from Dark Reader's functions, and with the algorithm drawn by the CIELAB
@@ -481,7 +469,7 @@ and measuring the raised colour before it is rounded to 8 bits failed it at 4.49
 not sent to the page fails `roleAwareDarkModeFollowsAColorChange`, and a page's colour that does not
 fall back to its profile's fails `forceDarkModeColors`.
 
-Patch 0034's cases are in Qt's `tst_qwebenginescript`, and the gate runs them on the patched engine.
+Patch 0031's cases are in Qt's `tst_qwebenginescript`, and the gate runs them on the patched engine.
 `crossSiteNavigation` follows a link from `127.0.0.1` to `localhost` with a click, then Back and
 Forward, and reads a page script's global in each document. With the renderer's script data dropped
 as a stock engine drops it, it fails on the first document after the link, where the global is
@@ -492,12 +480,12 @@ any frame held it, so a script the page removed could stay with its subframes. I
 engine and on both versions of the patch, because Chromium 140 gives a subframe a new frame for each
 of its documents, and it fails when the script is not removed.
 
-Patch 0035's case is in Qt's `tst_qwebenginepage`, since Qt builds no Blink unit tests.
+Patch 0032's case is in Qt's `tst_qwebenginepage`, since Qt builds no Blink unit tests.
 `replaceStyleSheetWithUnreadRules` replaces a constructed sheet's text after reading one of its two
 rules and asks the page for the result. A stock engine's renderer dies there, so the page never
 answers, and the gate's stock pass runs it too.
 
-Patch 0036's cases are in Qt's `tst_qwebenginesettings`, under the offscreen platform, whose theme
+Patch 0033's cases are in Qt's `tst_qwebenginesettings`, under the offscreen platform, whose theme
 drops `QStyleHints::setColorScheme()` as `qtengine` does. They do not compile against a stock
 engine, which has no scheme to set, so the gate runs them on the patched engine only. A page reads
 the dark scheme when both `matchMedia` and the `Canvas` colour of a `light dark` page say so.
@@ -509,8 +497,8 @@ set nothing follow it while a page set dark stays dark. Without the scheme in a 
 the second and third cases fail. Without the fallback to the profile's, all three fail. With the
 scheme put into the native theme the pages share, as the platform's is, the second and third fail.
 
-Patch 0018's nine cases restart a profile on the same storage path, disable and enable the
-extension, or load it again changed. They compile on the series without 0018. Five of the first six,
+Patch 0015's nine cases restart a profile on the same storage path, disable and enable the
+extension, or load it again changed. They compile on the series without 0015. Five of the first six,
 all but the disabled case, were run there, and each failed, because no store is written. The update
 and restored-tab cases came with the patch's second version and failed on its first, which kept the
 old version's script and let a page load before the kept script was read. The lost-permission case
@@ -547,16 +535,16 @@ off-the-record profile off the disk: past it, the extension's pages do not run t
 nothing could register. The patch's own check that such a profile gets no store has no case that can
 fail today for the same reason.
 
-Patch 0020's case, `aProfileMayGoWhileAMessageWaitsForTheWorker`, crashes on every run without it:
+Patch 0017's case, `aProfileMayGoWhileAMessageWaitsForTheWorker`, crashes on every run without it:
 its worker's script runs for a second and a half before the worker can be registered, and its
 content script messages the worker as the page loads, so `cleanup()` deletes the profile with the
 message still waiting behind the registration. With `late_listener_ext`, whose content script pings
 the same way but whose worker script runs at once, the unfixed engine crashed in fifteen runs of
 thirty. Answering true from `IsValidContext` again crashes it, and so does leaving the set at the
 end of `~ProfileQt` rather than at the start. The fix touches only stock Qt code, but the case's
-fixture comes with 0008, so the case does not exist on a stock build.
+fixture comes with 0007, so the case does not exist on a stock build.
 
-Patch 0021's cases live in Qt's favicon tests: `redrawOnColorSchemeChange`,
+Patch 0018's cases live in Qt's favicon tests: `redrawOnColorSchemeChange`,
 `redrawOnNextVisitAfterColorSchemeChange`, `redrawAfterAPageStartsUnderAnotherScheme` and
 `sameDrawingIsNotReportedAgain` in `tst_favicon`, and
 `test_faviconRedrawnWhenColorSchemeChanges` in the Quick tests' `tst_favicon.qml`, which the gate
@@ -579,8 +567,8 @@ Each part is red when broken:
 - when the address is reported again at once rather than on the next turn, the Quick case fails:
   the view never reports the empty address
 
-Patch 0023's cases, `svgRanksAboveARasterBesideIt`, `svgRanksAboveARasterDeclaredAfterIt` and
-`rasterShownWhenTheSvgFails`, are in `tst_favicon` beside 0021's. Each loads a page that declares
+Patch 0020's cases, `svgRanksAboveARasterBesideIt`, `svgRanksAboveARasterDeclaredAfterIt` and
+`rasterShownWhenTheSvgFails`, are in `tst_favicon` beside 0018's. Each loads a page that declares
 `qtmulti.ico`, with 16, 32 and 64 pixel frames, for any size beside an SVG. The first declares the
 ICO first, as chatgpt.com does; the second declares the SVG first, which Blink reports last, so the
 ICO was fetched first and the SVG never was, and only the sort makes it pass. Both fail on a stock
@@ -601,13 +589,13 @@ Nor does the rounding of the GCC engine. `scripts/check-fp-contract.sh` fails a 
 compiler is GCC and whose Blink platform library, which holds dark mode's colour filter, is compiled
 without `-ffp-contract=off`, and names the ninja file it read. `gcc.patch` adds the flag (#34).
 
-Patch 0024's case, `clientCapabilitiesAnswerWithoutBluetooth`, is in `tst_qwebenginepage`. It
+Patch 0021's case, `clientCapabilitiesAnswerWithoutBluetooth`, is in `tst_qwebenginepage`. It
 loads a page at an `https` address, a secure context, asks `getClientCapabilities()`, and checks
 that the answer comes within ten seconds with no hybrid transport, no platform authenticator, no
 passkey platform authenticator and conditional mediation available. On a stock engine, built without
 BlueZ as Arch's is, no answer comes, and the gate's stock run checks that.
 
-Patch 0025's cases are in `tst_qwebenginepage` too. `pushSubscribeAnswersAlikeOffTheRecord`
+Patch 0022's cases are in `tst_qwebenginepage` too. `pushSubscribeAnswersAlikeOffTheRecord`
 registers a service worker from a page on an off-the-record and on an on-the-record profile,
 subscribes, and checks that the application is never asked for a permission and that both reject
 with `AbortError: Registration failed - push service not available`. Off the record, an engine
@@ -616,14 +604,14 @@ without the patch asks once, and the gate's stock run expects that case to fail.
 `Notification.requestPermission()` still reaches the application off the record; it passes on both
 engines, as the control for the first.
 
-Patch 0026's cases are in `tst_qwebenginepermission`. `clickedWriteIsNotAsked` writes text from a
+Patch 0023's cases are in `tst_qwebenginepermission`. `clickedWriteIsNotAsked` writes text from a
 script, which is asked about and denied, and then from a click, which writes without a request. The
 clipboard-write rows of `clipboardReadWritePermissionInitialState` and
 `clipboardReadWritePermission` expect `granted`, because that query asks about a sanitized write
 with a gesture. A stock engine reports `prompt` for the first row, which the gate's stock run
 checks.
 
-Patch 0029's case is in `tst_qwebenginepage`. `windowChromeAnswersAsChromeDoes` reads
+Patch 0026's case is in `tst_qwebenginepage`. `windowChromeAnswersAsChromeDoes` reads
 `window.chrome` in a page's main world and in a same-origin, an `about:blank` and a `srcdoc` frame,
 and compares it with Chromium 154's answer for a page that is not an installed app: the members of
 `chrome.app`, `isInstalled` false, `getDetails` reading `function getDetails() { [native code] }`
@@ -631,7 +619,7 @@ and returning null, `runningState()` `cannot_run`, `csi()` and `loadTimes()` ret
 from functions that read `[native code]`, and `installState()` calling back with `not_installed`. A
 stock engine gives an empty `window.chrome`, and the gate's stock run checks that.
 
-Patches 0027 and 0028 have cases in `tst_qwebengineextension`, which the gate runs whole.
+Patches 0024 and 0025 have cases in `tst_qwebengineextension`, which the gate runs whole.
 `anExtensionUsesTheClipboardItsPermissionsAllow` checks that a web page can neither copy nor paste
 with `execCommand` and no gesture, and that an extension that declares both permissions pastes from
 its page and copies from its offscreen document. The offscreen document is not a privileged page, so
@@ -660,6 +648,7 @@ an offscreen document and removes the text area; a stock engine dies with SIGSEG
 | 6.140.0, series 30 | 28 rebased, 2 dropped as upstream, 1 added; then 30 of 30 on a fresh tarball, no conflicts | incremental | 112 of 112 on each | an afternoon: test-file conflicts in 0001 and beside upstream's offscreen test |
 | 6.140.0-2, series grown to 32 | x86_64 32 applied by `git am` to the 6.140.0 tarball; aarch64 30 already applied, 2 more; no conflicts | incremental | 128 of 128 on each | none |
 | 6.140.0-3, series grown to 33 | 32 already applied, 1 more, no conflicts | incremental | 149 of 149 on each | none |
+| 6.140.1, series 34 | 33 rebased, 3 dropped as upstream, 1 added; then 34 of 34 on a fresh tarball, no conflicts | clean | 157 of 157 on x86_64 | a morning: test-file and BUILD.gn conflicts in ten patches, and a variable Qt renamed under `clang.patch` |
 
 The rows after the first are the series growing, and the last is the same series rebuilt with each
 architecture's toolchain and published as 6.11.2-5 (omaweb#576), rather than Qt moving. They
@@ -702,6 +691,14 @@ skipped for want of an installed stock engine, as for 6.140.0-1.
 x86_64 was built in engine-686 from the series at `7dce3cd`, and aarch64 on the Mac in its kept
 volume, `omaweb-engine-work`. Both gates read 149 of 149, 21 of them for the new dark mode. Neither
 build had a stock engine installed, so the stock comparison was skipped.
+
+6.140.1 is Chromium 140.0.7339.264 again, with security fixes up to 158.0.8127.89 (omaweb#1009).
+Qt took three of the series' fixes into it, so 0001, 0010 and 0013 were dropped, and the
+dynamic-URL test that 0013 carried and Qt did not take is now 0034 on its own. Ten patches
+conflicted, all in tests or in `BUILD.gn` lists that Qt's own fixes had grown, and `clang.patch`
+followed `QWELibClang_BASE_PATH` to its new name, `QWELibClang_LLVM_BASE_PATH`. x86_64 was built
+cold in engine-686, in a tree of its own beside the kept 6.140.0 one, and its gate read 157 of
+157. There was no stock engine to compare against, and aarch64 is left to the release builds.
 
 ## Licence
 

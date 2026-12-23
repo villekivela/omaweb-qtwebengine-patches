@@ -173,16 +173,16 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
-# Three patches change what a page hears: what its passkeys can reach (0024), how a push
-# subscription is answered (0025) and what window.chrome holds (0029). Their cases live in Qt's
-# page test, and only they run, with 0035's: a page's renderer kept alive as it replaces a style
+# Three patches change what a page hears: what its passkeys can reach (0021), how a push
+# subscription is answered (0022) and what window.chrome holds (0026). Their cases live in Qt's
+# page test, and only they run, with 0032's: a page's renderer kept alive as it replaces a style
 # sheet whose rules it has read only in part. Qt builds no Blink unit tests to carry that one.
 page="$tree/build/tests/auto/widgets/qwebenginepage/tst_qwebenginepage"
 page_cases="clientCapabilitiesAnswerWithoutBluetooth pushSubscribeAnswersAlikeOffTheRecord \
 windowChromeAnswersAsChromeDoes replaceStyleSheetWithUnreadRules"
-# The stock run below reads the first result line of each case, so 0025's case lists its
+# The stock run below reads the first result line of each case, so 0022's case lists its
 # off-the-record row first, the one a stock engine fails.
-# Patch 0025 has a control beside its case: a notifications request still reaches the
+# Patch 0022 has a control beside its case: a notifications request still reaches the
 # application off the record, which a stock engine does too, so it runs on the patched
 # engine only.
 patched_page_cases="$page_cases notificationRequestStillReachesTheApplicationOffTheRecord"
@@ -201,11 +201,11 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
-# Patch 0026 grants a sanitized clipboard write during a gesture, so its cases live in Qt's
+# Patch 0023 grants a sanitized clipboard write during a gesture, so its cases live in Qt's
 # permission test. The stock run reads the first result line of each case, so
 # clipboardReadWritePermissionInitialState lists first the row without either setting, the one a
 # stock engine fails. clipboardReadWritePermission's clipboard-write query changes with it too.
-# Patches 0027 and 0028 are about an extension's documents, so their cases are in the extension
+# Patches 0024 and 0025 are about an extension's documents, so their cases are in the extension
 # test above.
 permission="$tree/build/tests/auto/widgets/qwebenginepermission/tst_qwebenginepermission"
 permission_cases="clipboardReadWritePermissionInitialState clickedWriteIsNotAsked"
@@ -224,7 +224,7 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
-# Patch 0031 gives a page a debugging session that is not trusted, so its cases live in Qt's
+# Patch 0028 gives a page a debugging session that is not trusted, so its cases live in Qt's
 # devtools test. They do not compile against a stock engine, which has no session to open, so they
 # run on the patched engine only.
 devtools="$tree/build/tests/auto/core/devtools/tst_devtools"
@@ -248,8 +248,8 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
-# Patch 0033 adds a forced dark algorithm and the two colours it draws toward, so its cases live in
-# Qt's settings test, which starts its engine with that algorithm. Patch 0036's colour scheme cases
+# Patch 0030 adds a forced dark algorithm and the two colours it draws toward, so its cases live in
+# Qt's settings test, which starts its engine with that algorithm. Patch 0033's colour scheme cases
 # live there too. They do not compile against a stock engine, which has neither setting, so they run
 # on the patched engine only.
 settings="$tree/build/tests/auto/core/qwebenginesettings/tst_qwebenginesettings"
@@ -271,7 +271,7 @@ else
     echo "  the test did not finish cleanly, exit $?"
 fi
 
-# Patch 0034 keeps a page's own scripts in the first document after a navigation to another site,
+# Patch 0031 keeps a page's own scripts in the first document after a navigation to another site,
 # so its cases live in Qt's script test. crossSiteNavigation fails on a stock engine, so it runs in
 # the stock pass below as well. removedScriptLeavesSubframes passes there and guards the patch.
 script="$tree/build/tests/auto/widgets/qwebenginescript/tst_qwebenginescript"
@@ -305,8 +305,10 @@ fi
 stock_favicon_cases="redrawOnColorSchemeChange redrawOnNextVisitAfterColorSchemeChange \
 redrawAfterAPageStartsUnderAnotherScheme svgRanksAboveARasterBesideIt \
 svgRanksAboveARasterDeclaredAfterIt"
-for case in serviceWorkerLocalization enableAfterStoragePathChange tabsWindowsAndScripting \
-    nativeMessaging anExtensionUsesTheClipboardItsPermissionsAllow \
+# serviceWorkerLocalization left this list at 6.140.1, which carries Qt's own fix for what it tests,
+# so a stock engine passes it.
+for case in enableAfterStoragePathChange tabsWindowsAndScripting nativeMessaging \
+    anExtensionUsesTheClipboardItsPermissionsAllow \
     anOffscreenDocumentCanSelectText $stock_favicon_cases $page_cases $permission_cases \
     $script_cases
 do

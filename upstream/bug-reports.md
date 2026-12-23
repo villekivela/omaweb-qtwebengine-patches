@@ -13,19 +13,21 @@ Four touch `qtwebengine` alone and can go up in any order. The `ExtensionPrefs` 
 change in `qtwebengine-chromium`, so it is two changes with a dependency and is worth sending last,
 once the others have shown the reviewers what this is about.
 
-All six are filed. Five are on Gerrit, and three of those have merged. The fifth report waits on an
+All six are filed. Five are on Gerrit, and four of those have merged. The fifth report waits on an
 answer about where its fix belongs. The patches whose change has merged stay in the series until
 Omaweb's engine is built on a Qt release that carries them. 6.140.0 carries the offscreen document
-fix, so that patch has left the series, and 0001 and 0013 stay until 6.140.1 at the earliest. Where
-each stands in 6.140 is below the table.
+fix, and 6.140.1 carries the first, second and fourth reports' fixes, so those patches have left the
+series. Where each stands in 6.140 is below the table. The table names each patch by its number
+now. The sections after it are records of the day they were checked and keep the numbers the series
+had then, so their 0001 is the `EventRouter` patch and today's 0001 is their 0002.
 
 | Order | Patch | Report | Change | Status | What it is |
 | ----- | ----- | ------ | ------ | ------ | ---------- |
-| 1 | 0013 | [QTBUG-150590](https://bugreports.qt.io/browse/QTBUG-150590) | [772845](https://codereview.qt-project.org/c/qt/qtwebengine/+/772845) | merged | A page cannot load a web accessible resource |
-| 2 | 0001 | [QTBUG-150591](https://bugreports.qt.io/browse/QTBUG-150591) | [772848](https://codereview.qt-project.org/c/qt/qtwebengine/+/772848) | merged | A localising service worker hangs forever |
-| 3 | 0009 | [QTBUG-150592](https://bugreports.qt.io/browse/QTBUG-150592) | [772849](https://codereview.qt-project.org/c/qt/qtwebengine/+/772849) | in review | Loading a loaded extension leaves it dead |
-| 4 | 0010 | [QTBUG-150593](https://bugreports.qt.io/browse/QTBUG-150593) | [772850](https://codereview.qt-project.org/c/qt/qtwebengine/+/772850) | in review | An extension document cannot close its own window |
-| 5 | 0002 | [QTBUG-150594](https://bugreports.qt.io/browse/QTBUG-150594) | waiting | – | `setExtensionEnabled` crashes after a storage path change |
+| 1 | – | [QTBUG-150590](https://bugreports.qt.io/browse/QTBUG-150590) | [772845](https://codereview.qt-project.org/c/qt/qtwebengine/+/772845) | merged, in 6.140.1 | A page cannot load a web accessible resource |
+| 2 | – | [QTBUG-150591](https://bugreports.qt.io/browse/QTBUG-150591) | [772848](https://codereview.qt-project.org/c/qt/qtwebengine/+/772848) | merged, in 6.140.1 | A localising service worker hangs forever |
+| 3 | 0008 | [QTBUG-150592](https://bugreports.qt.io/browse/QTBUG-150592) | [772849](https://codereview.qt-project.org/c/qt/qtwebengine/+/772849) | in review | Loading a loaded extension leaves it dead |
+| 4 | – | [QTBUG-150593](https://bugreports.qt.io/browse/QTBUG-150593) | [772850](https://codereview.qt-project.org/c/qt/qtwebengine/+/772850) | merged, in 6.140.1 | An extension document cannot close its own window |
+| 5 | 0001 | [QTBUG-150594](https://bugreports.qt.io/browse/QTBUG-150594) | waiting | – | `setExtensionEnabled` crashes after a storage path change |
 | 6 | – | [QTBUG-151304](https://bugreports.qt.io/browse/QTBUG-151304) | [778807](https://codereview.qt-project.org/c/qt/qtwebengine/+/778807) | merged, in 6.140.0 | Creating an offscreen document crashes the browser |
 
 Each change carries `Fixes: QTBUG-…` and `Pick-to: 6.140`. Two more changes follow the first report:
@@ -33,7 +35,7 @@ Each change carries `Fixes: QTBUG-…` and `Pick-to: 6.140`. Two more changes fo
 - [773048](https://codereview.qt-project.org/c/qt/qtwebengine/+/773048), merged, removes the renderer
   resource policy that 772845 left with no users.
 - [773908](https://codereview.qt-project.org/c/qt/qtwebengine/+/773908), in review, is the test that
-  a `use_dynamic_url` resource stays unreachable at its fixed URL, which patch 0013 carries too. It
+  a `use_dynamic_url` resource stays unreachable at its fixed URL, which patch 0034 carries. It
   uses `Task-number: QTBUG-150590`, because it tests that fix rather than fixing anything.
 
 ## Where each change stands in 6.140
@@ -390,6 +392,26 @@ the same stack. Omaweb found it from a core dump: Bitwarden made an offscreen do
 resumed from suspend ([omaweb#646](https://github.com/villekivela/omaweb/issues/646)).
 
 ---
+
+### In 6.140.1
+
+Checked on 2026-12-23 against the released tarball and the `6.140` branch it is tagged on
+(omaweb#1009). 6.140.1 carries four changes the series had carried or tested, each a pick to
+`6.140`:
+
+| Change | `6.140` | Picked from `dev` | Was patch |
+| ------ | ------- | ----------------- | --- |
+| 772845, web accessible resources | `1aa9958ff` | `182770309` | 0013 |
+| 772848, `EventRouter` and `RendererHost` | `4f674b4e8` | `85c4b70af` | 0001 |
+| 772850, an extension document closes its window | `664235ead` | `fe182e139` | 0010 |
+| 773048, the renderer resource policy with no users | `c7d6bf8df` | `7bc989efe` | – |
+
+Each of the three patches reverses cleanly out of the 6.140.1 tree once its test is left aside, so
+Qt's source change is the series' own, line for line, and all three left the series. Their tests are
+Qt's now too, under Qt's names: `serviceWorkerLocalization`, `extensionDocumentClosesItsOwnWindow`
+and `webAccessibleResource`. 0013's dynamic URL case is not: 773908 is still in review, so the case
+stays as patch 0034, a test on its own. The third and fifth reports' patches, now 0008 and 0001, are
+in neither 6.140.1 nor `6.140`.
 
 ## What is needed to send these
 

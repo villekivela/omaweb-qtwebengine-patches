@@ -1,0 +1,147 @@
+From de32120f8c78f88a38169e93a26f28c9c3ae2693 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Ville=20Kivel=C3=A4?=
+ <5814559+villekivela@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 06:59:50 +0200
+Subject: [PATCH 34/34] extensions: test that a dynamic-URL resource is
+ reachable only under it
+
+Qt's fix for web accessible resources, QTBUG-150590, came in 6.140.1
+with a test that a page can fetch one and load one as a script. It
+left out the other half, which this series carried with the fix until
+then: a resource declared with use_dynamic_url is reachable only under
+the id the extension is given at runtime, so a page cannot tell from a
+fixed URL which extensions are installed.
+
+Bitwarden declares its resources that way, which is why refusing its
+fixed URLs is correct and was briefly read as the bug. The case asserts
+both halves, because passing one while failing the other is the shape
+of both the bug and the overcorrection. It is Qt change 773908, still
+in review.
+---
+ .../resources/web_accessible_ext/dynamic.txt  |  1 +
+ .../web_accessible_ext/manifest.json          | 20 ++++++++
+ .../resources/web_accessible_ext/report.js    |  6 +++
+ .../extensions/tst_qwebengineextension.cpp    | 48 +++++++++++++++++++
+ 4 files changed, 75 insertions(+)
+ create mode 100644 tests/auto/widgets/extensions/resources/web_accessible_ext/dynamic.txt
+ create mode 100644 tests/auto/widgets/extensions/resources/web_accessible_ext/report.js
+
+diff --git a/tests/auto/widgets/extensions/resources/web_accessible_ext/dynamic.txt b/tests/auto/widgets/extensions/resources/web_accessible_ext/dynamic.txt
+new file mode 100644
+index 0000000000..380a834a99
+--- /dev/null
++++ b/tests/auto/widgets/extensions/resources/web_accessible_ext/dynamic.txt
+@@ -0,0 +1 @@
++dynamic
+diff --git a/tests/auto/widgets/extensions/resources/web_accessible_ext/manifest.json b/tests/auto/widgets/extensions/resources/web_accessible_ext/manifest.json
+index 1c9571b5cd..9edfdc448a 100644
+--- a/tests/auto/widgets/extensions/resources/web_accessible_ext/manifest.json
++++ b/tests/auto/widgets/extensions/resources/web_accessible_ext/manifest.json
+@@ -14,6 +14,26 @@
+             "matches": [
+                 "<all_urls>"
+             ]
++        },
++        {
++            "resources": [
++                "dynamic.txt"
++            ],
++            "matches": [
++                "<all_urls>"
++            ],
++            "use_dynamic_url": true
++        }
++    ],
++    "content_scripts": [
++        {
++            "matches": [
++                "<all_urls>"
++            ],
++            "run_at": "document_end",
++            "js": [
++                "report.js"
++            ]
+         }
+     ]
+ }
+diff --git a/tests/auto/widgets/extensions/resources/web_accessible_ext/report.js b/tests/auto/widgets/extensions/resources/web_accessible_ext/report.js
+new file mode 100644
+index 0000000000..4a25480668
+--- /dev/null
++++ b/tests/auto/widgets/extensions/resources/web_accessible_ext/report.js
+@@ -0,0 +1,6 @@
++// The page cannot ask for its own dynamic URL, so the content script hands it over. A resource
++// declared with use_dynamic_url is reachable only under the id the extension is given at runtime,
++// which is the whole point of the flag.
++document.documentElement.dataset.dynamicUrl = chrome.runtime.getURL("dynamic.txt")
++document.documentElement.dataset.staticUrl =
++    "chrome-extension://" + chrome.runtime.id + "/dynamic.txt"
+diff --git a/tests/auto/widgets/extensions/tst_qwebengineextension.cpp b/tests/auto/widgets/extensions/tst_qwebengineextension.cpp
+index 9b547b37c2..c6c36dabfb 100644
+--- a/tests/auto/widgets/extensions/tst_qwebengineextension.cpp
++++ b/tests/auto/widgets/extensions/tst_qwebengineextension.cpp
+@@ -62,6 +62,7 @@ private Q_SLOTS:
+     void anOffTheRecordProfileKeepsNoScriptStore();
+     void serviceWorkerMessaging();
+     void webAccessibleResource();
++    void aResourceWithADynamicUrlIsReachableOnlyUnderIt();
+     void serviceWorkerLocalization();
+     void anOffscreenDocumentCanBeCreated();
+     void extensionLoadedIntoARunningProfile();
+@@ -969,6 +970,53 @@ void tst_QWebEngineExtension::webAccessibleResource()
+     QVERIFY(evaluateJavaScriptSync(m_page, "window.scriptRan").toBool());
+ }
+ 
++void tst_QWebEngineExtension::aResourceWithADynamicUrlIsReachableOnlyUnderIt()
++{
++    // An extension may declare a resource reachable only under an id given to it at runtime,
++    // rather than its own, so a page cannot tell from a fixed URL which extensions are installed.
++    // Bitwarden declares its resources this way, so a refusal of the static URL is correct and the
++    // dynamic one has to work. Both halves are asserted, because passing one while failing the
++    // other is the shape of both the bug and the overcorrection.
++    HttpServer server;
++    server.setResourceDirs({ resourcesPath() });
++    QVERIFY(server.start());
++
++    QWebEngineExtensionInfo extension =
++            loadExtensionSync(resourcesPath() + "web_accessible_ext"_L1);
++    QVERIFY2(extension.isLoaded(), qPrintable(extension.error()));
++    m_manager->setExtensionEnabled(extension, true);
++
++    QSignalSpy loadSpy(m_page, SIGNAL(loadFinished(bool)));
++    m_page->load(server.url("/index.html"_L1));
++    QTRY_COMPARE(loadSpy.size(), 1);
++
++    // The content script reports both URLs, because the page cannot ask for either itself.
++    QTRY_VERIFY(evaluateJavaScriptSync(
++                        m_page, "document.documentElement.dataset.dynamicUrl !== undefined")
++                        .toBool());
++    const QString dynamic =
++            evaluateJavaScriptSync(m_page, "document.documentElement.dataset.dynamicUrl").toString();
++    const QString fixed =
++            evaluateJavaScriptSync(m_page, "document.documentElement.dataset.staticUrl").toString();
++    QVERIFY(!dynamic.isEmpty());
++    QVERIFY2(dynamic != fixed, qPrintable(dynamic));
++
++    const auto fetched = [this](const QString &url, const QString &into) {
++        evaluateJavaScriptSync(m_page, "fetch(\"" + url + "\").then(async r => window." + into
++                                               + " = r.ok ? (await r.text()).trim() : \"status \" "
++                                                 "+ r.status).catch(e => window."
++                                               + into + " = \"threw\")");
++        QTest::qWait(0);
++    };
++    fetched(dynamic, "underDynamic"_L1);
++    fetched(fixed, "underFixed"_L1);
++    QTRY_VERIFY(evaluateJavaScriptSync(m_page, "window.underDynamic !== undefined").toBool());
++    QTRY_VERIFY(evaluateJavaScriptSync(m_page, "window.underFixed !== undefined").toBool());
++
++    QCOMPARE(evaluateJavaScriptSync(m_page, "window.underDynamic"), "dynamic"_L1);
++    QCOMPARE(evaluateJavaScriptSync(m_page, "window.underFixed"), "threw"_L1);
++}
++
+ void tst_QWebEngineExtension::serviceWorkerLocalization()
+ {
+     // chrome.i18n.getMessage() is a synchronous call into the browser. A worker that calls it at
+-- 
+2.56.1
+
