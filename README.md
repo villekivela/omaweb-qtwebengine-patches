@@ -414,14 +414,10 @@ extension manager rather than the delegate the draft proposes.
 
 ## Tests
 
-58 tests pass with the series applied. Five of them fail on a stock build, which is why they are
-worth having:
-
-- `enableAfterStoragePathChange` crashes, signal 11
-- `tabsWindowsAndScripting` fails
-- `nativeMessaging` fails
-- `anExtensionOpensAPage` fails
-- `anOffscreenDocumentCanBeCreated` crashes, signal 11
+Every case passes with the series applied, and some fail or crash on a stock build, which is why
+they are worth having. `scripts/verify.sh` names those in its stock pass and says what each does
+there, so the list is kept in one place. That pass needs a stock engine installed, and none of the
+recent builds had one.
 
 Patch 0012's eight cases live in Qt's own `tst_qwebengineurlrequestinterceptor`, and the gate runs
 only those, beside the extension tests. Patch 0013's case lives in Qt's `tst_certificateerror`,
