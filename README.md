@@ -648,7 +648,7 @@ an offscreen document and removes the text area; a stock engine dies with SIGSEG
 | 6.140.0, series 30 | 28 rebased, 2 dropped as upstream, 1 added; then 30 of 30 on a fresh tarball, no conflicts | incremental | 112 of 112 on each | an afternoon: test-file conflicts in 0001 and beside upstream's offscreen test |
 | 6.140.0-2, series grown to 32 | x86_64 32 applied by `git am` to the 6.140.0 tarball; aarch64 30 already applied, 2 more; no conflicts | incremental | 128 of 128 on each | none |
 | 6.140.0-3, series grown to 33 | 32 already applied, 1 more, no conflicts | incremental | 149 of 149 on each | none |
-| 6.140.1, series 34 | 33 rebased, 3 dropped as upstream, 1 added; then 34 of 34 on a fresh tarball, no conflicts | clean | 157 of 157 on x86_64 | a morning: test-file and BUILD.gn conflicts in ten patches, and a variable Qt renamed under `clang.patch` |
+| 6.140.1, series 34 | 33 rebased, 3 dropped as upstream, 1 added; then 34 of 34 on a fresh tarball, no conflicts | clean | 157 of 157 on each | a morning: test-file and BUILD.gn conflicts in ten patches, and a variable Qt renamed under `clang.patch` |
 
 The rows after the first are the series growing, and the last is the same series rebuilt with each
 architecture's toolchain and published as 6.11.2-5 (omaweb#576), rather than Qt moving. They
@@ -698,7 +698,10 @@ dynamic-URL test that 0013 carried and Qt did not take is now 0034 on its own. T
 conflicted, all in tests or in `BUILD.gn` lists that Qt's own fixes had grown, and `clang.patch`
 followed `QWELibClang_BASE_PATH` to its new name, `QWELibClang_LLVM_BASE_PATH`. x86_64 was built
 cold in engine-686, in a tree of its own beside the kept 6.140.0 one, and its gate read 157 of
-157. There was no stock engine to compare against, and aarch64 is left to the release builds.
+157. aarch64 was built from a fresh tarball on the Mac at `c5e6ae2`, beside the kept trees in
+`omaweb-engine-work`, with six cores and 20 GB. The build, the gate and the package took 1h40m, and
+the gate read 157 of 157. Neither build had a stock engine to compare against. Both were published as
+`engine-6.140.1` (omaweb#1008).
 
 ## Licence
 
